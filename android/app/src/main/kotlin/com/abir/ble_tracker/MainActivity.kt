@@ -1,4 +1,4 @@
-package com.myname.ble_tracker
+package com.abir.ble_tracker
 
 import android.bluetooth.BluetoothManager
 import android.content.Context
@@ -8,7 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
-    private val channelName = "com.myname.ble_tracker/ble"
+    private val channelName = "com.abir.ble_tracker/ble"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

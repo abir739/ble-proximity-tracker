@@ -1,4 +1,4 @@
 class BleChannel {
   BleChannel._();
-  static const name = 'com.myname.ble_tracker/ble';
+  static const name = 'com.abir.ble_tracker/ble';
 }
