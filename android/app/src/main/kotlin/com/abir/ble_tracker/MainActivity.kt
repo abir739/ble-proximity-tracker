@@ -1,27 +1,32 @@
 package com.abir.ble_tracker
 
-import android.bluetooth.BluetoothManager
-import android.content.Context
+import com.abir.ble_tracker.ble.BleScannerManager
+import com.abir.ble_tracker.channels.BleEventChannel
+import com.abir.ble_tracker.channels.BleMethodChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
-    private val channelName = "com.abir.ble_tracker/ble"
+    private val methodChannelName = "com.abir.ble_tracker/ble"
+    private val eventChannelName = "com.abir.ble_tracker/ble_scan_results"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "isBluetoothEnabled" -> {
-                        val btManager = getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-                        result.success(btManager?.adapter?.isEnabled ?: false)
-                    }
-                    else -> result.notImplemented()
-                }
-            }
+        val scannerManager = BleScannerManager(applicationContext)
+
+        BleMethodChannel(
+            channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, methodChannelName),
+            context = applicationContext,
+            scannerManager = scannerManager,
+        )
+
+        BleEventChannel(
+            channel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventChannelName),
+            scannerManager = scannerManager,
+        )
     }
 }
