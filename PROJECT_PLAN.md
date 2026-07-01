@@ -28,8 +28,8 @@
 - [x] **Phase 1 — Setup & Permissions**: Flutter project scaffold, Android permissions (BLUETOOTH_SCAN/CONNECT, ACCESS_FINE_LOCATION), permission screen.
 - [x] **Phase 2 — Native BLE Layer (Kotlin)**: `BleScannerManager` (start/stop scan, RSSI EMA smoothing alpha=0.3), `BleMethodChannel` (isBluetoothEnabled/stopScan/isScanning), `BleEventChannel` streaming scan results.
 - [x] **Phase 3 — Flutter Integration**: `BleRepository`/`BleRepositoryImpl`, `BleDevice` domain entity, `ScanDevices` use case, Riverpod `ScanNotifier` (dedup by address, sort by RSSI), `ScanScreen` live device list.
-- [ ] **Phase 4 — Distance Estimation & Alerts**: log-distance path loss formula, "track this device", out-of-range threshold alert, local notifications.
-- [ ] **Phase 5 — Polish & Portfolio-readiness**: settings screen, edge-case handling, domain unit tests (partially done in Phase 3), README with screenshots/demo GIF.
+- [x] **Phase 4 — Distance Estimation & Alerts**: `EstimateDistance` (log-distance path loss formula), `OutOfRangeDetector` (sustained-threshold, injectable clock), "track this device" UI, `NotificationService` (flutter_local_notifications) for out-of-range alerts. Verified via unit tests only — on-device confirmation blocked by a Windows build-lock issue, not yet manually re-tested.
+- [ ] **Phase 5 — Polish & Portfolio-readiness**: settings screen (configurable threshold/scan interval), edge-case handling, domain unit tests (mostly done in Phases 3-4), README with screenshots/demo GIF, on-device confirmation of Phase 4 notifications.
 - [ ] **Phase 6 — Stretch Goals (optional)**: background scanning service, multi-device tracking, proximity map view.
 
 See the original full plan (architecture diagrams, formulas, testing/error-handling tables, CV language) for detail — phases are tracked here at a glance and updated as they complete.
@@ -44,10 +44,11 @@ lib/
  ├── data/
  │    ├── datasources/          # BleChannelDataSource (MethodChannel + EventChannel)
  │    └── repositories/         # BleRepositoryImpl
+ │    └── services/              # NotificationService
  ├── domain/
  │    ├── entities/              # BleDevice
  │    ├── repositories/          # BleRepository (interface)
- │    └── usecases/              # ScanDevices
+ │    └── usecases/              # ScanDevices, EstimateDistance, OutOfRangeDetector
  └── presentation/
       ├── providers/            # ble_providers.dart (Riverpod)
       └── screens/              # PermissionScreen, ScanScreen

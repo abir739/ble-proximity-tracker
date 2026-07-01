@@ -22,6 +22,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- ── Local notifications — runtime permission on Android 13+ ─────── -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- ── Declare BLE as a required hardware feature ────────────────────── -->
     <uses-feature
         android:name="android.hardware.bluetooth_le"

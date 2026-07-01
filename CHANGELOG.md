@@ -1,5 +1,15 @@
 # Changelog
 
+## Phase 4 — Distance Estimation & Alerts
+- Added `EstimateDistance` use case: log-distance path loss formula (txPower=-59, n=2.7 default).
+- Added `OutOfRangeDetector`: fires once a tracked device has been beyond the distance threshold (3m default) continuously for 10s; injectable clock for deterministic testing; re-arms after returning in range.
+- Added device tracking to `ScanNotifier`/`ScanState`: `trackDevice`/`untrackDevice`, live `trackedDistanceMeters`, `isTrackedOutOfRange`; a staleness timer treats a tracked device that stops advertising as infinite distance.
+- Added `NotificationService` wrapping `flutter_local_notifications`; initialized once at startup via `UncontrolledProviderScope`.
+- Added Android manifest `POST_NOTIFICATIONS` permission and enabled Gradle core library desugaring (required by the notifications plugin).
+- Updated `ScanScreen`: track/untrack star toggle per device, tracked-device banner (distance, in-range/out-of-range color, dismiss).
+- Added unit tests: `EstimateDistance` formula behavior, `OutOfRangeDetector` sustained-threshold/re-arm/staleness logic, `ScanNotifier` tracking + alert-firing behavior.
+- Not verified on-device this phase — a persistent Windows build-lock issue blocked rebuilding the APK; automated tests are the only verification so far.
+
 ## Phase 3 — Flutter Integration
 - Added `BleDevice` domain entity and `BleRepository` interface + `BleRepositoryImpl`.
 - Added `ScanDevices` use case.

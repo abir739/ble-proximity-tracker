@@ -1,9 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'presentation/providers/ble_providers.dart';
 import 'presentation/screens/permission_screen.dart';
 
-void main() {
-  runApp(const ProviderScope(child: BleTrackerApp()));
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final container = ProviderContainer();
+  await container.read(notificationServiceProvider).init();
+
+  runApp(
+    UncontrolledProviderScope(
+      container: container,
+      child: const BleTrackerApp(),
+    ),
+  );
 }
 
 class BleTrackerApp extends StatelessWidget {

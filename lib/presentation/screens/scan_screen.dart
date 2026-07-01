@@ -42,7 +42,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           ),
         ],
       ),
-      body: _buildBody(scanState),
+      body: Column(
+        children: [
+          _TrackedDeviceBanner(scanState),
+          Expanded(child: _buildBody(scanState)),
+        ],
+      ),
     );
   }
 
@@ -77,20 +82,44 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   }
 }
 
-class _DeviceTile extends StatelessWidget {
+class _DeviceTile extends ConsumerWidget {
   const _DeviceTile(this.device);
 
   final BleDevice device;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final trackedAddress =
+        ref.watch(scanNotifierProvider.select((s) => s.trackedAddress));
+    final isTracked = device.address == trackedAddress;
+
     return ListTile(
+      tileColor: isTracked
+          ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3)
+          : null,
       leading: Icon(_signalIcon(device.rssi), color: _signalColor(device.rssi)),
       title: Text(device.name),
       subtitle: Text(device.address),
-      trailing: Text(
-        '${device.rssi} dBm',
-        style: Theme.of(context).textTheme.bodyMedium,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${device.rssi} dBm',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          IconButton(
+            icon: Icon(isTracked ? Icons.star : Icons.star_border),
+            tooltip: isTracked ? 'Stop tracking' : 'Track this device',
+            onPressed: () {
+              final notifier = ref.read(scanNotifierProvider.notifier);
+              if (isTracked) {
+                notifier.untrackDevice();
+              } else {
+                notifier.trackDevice(device.address);
+              }
+            },
+          ),
+        ],
       ),
     );
   }
@@ -105,6 +134,63 @@ class _DeviceTile extends StatelessWidget {
     if (rssi >= -60) return Colors.green;
     if (rssi >= -80) return Colors.orange;
     return Colors.red;
+  }
+}
+
+class _TrackedDeviceBanner extends ConsumerWidget {
+  const _TrackedDeviceBanner(this.scanState);
+
+  final ScanState scanState;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final address = scanState.trackedAddress;
+    if (address == null) return const SizedBox.shrink();
+
+    final name = scanState.devices
+        .firstWhere(
+          (d) => d.address == address,
+          orElse: () => BleDevice(name: 'Device', address: address, rssi: 0),
+        )
+        .name;
+    final distance = scanState.trackedDistanceMeters;
+    final isOutOfRange = scanState.isTrackedOutOfRange;
+    final color = isOutOfRange ? Colors.red : Colors.green;
+
+    return Container(
+      width: double.infinity,
+      color: color.withValues(alpha: 0.12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(isOutOfRange ? Icons.gps_off : Icons.gps_fixed, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tracking: $name',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                Text(_distanceLabel(distance)),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: 'Stop tracking',
+            onPressed: () => ref.read(scanNotifierProvider.notifier).untrackDevice(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _distanceLabel(double? distance) {
+    if (distance == null) return 'Waiting for signal…';
+    if (distance.isInfinite) return 'Lost — device not detected';
+    return '${distance.toStringAsFixed(1)} m away';
   }
 }
 
