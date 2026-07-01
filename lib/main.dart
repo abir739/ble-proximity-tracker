@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'presentation/screens/permission_screen.dart';
 
 void main() {
-  runApp(const BleTrackerApp());
+  runApp(const ProviderScope(child: BleTrackerApp()));
 }
 
 class BleTrackerApp extends StatelessWidget {

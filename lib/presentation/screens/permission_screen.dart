@@ -1,7 +1,7 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../data/datasources/ble_channel_data_source.dart';
+import 'scan_screen.dart';
 
 enum _PermissionState {
   checking,
@@ -21,8 +21,6 @@ class PermissionScreen extends StatefulWidget {
 class _PermissionScreenState extends State<PermissionScreen> {
   final _dataSource = BleChannelDataSource();
   _PermissionState _state = _PermissionState.checking;
-  // Phase 2 test: subscription is held so we can cancel it on dispose
-  StreamSubscription<Map<String, dynamic>>? _scanSubscription;
 
   @override
   void initState() {
@@ -58,21 +56,10 @@ class _PermissionScreenState extends State<PermissionScreen> {
     }
   }
 
-  // Phase 2 test hook — replaced by ScanScreen navigation in Phase 3
-  void _startScanningTest() {
-    _scanSubscription?.cancel();
-    _scanSubscription = _dataSource.scanResults.listen(
-      (device) => debugPrint(
-        '[BLE] ${device["name"]} (${device["address"]})  RSSI: ${device["rssi"]} dBm',
-      ),
-      onError: (e) => debugPrint('[BLE] Error: $e'),
+  void _goToScanScreen() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const ScanScreen()),
     );
-  }
-
-  @override
-  void dispose() {
-    _scanSubscription?.cancel();
-    super.dispose();
   }
 
   Future<void> _openSettingsAndRecheck() async {
@@ -132,7 +119,7 @@ class _PermissionScreenState extends State<PermissionScreen> {
           title: 'Ready to Scan',
           message: 'All permissions granted. You\'re ready to find nearby BLE devices.',
           buttonLabel: 'Start Scanning',
-          onPressed: _startScanningTest,
+          onPressed: _goToScanScreen,
         );
     }
   }
