@@ -3,22 +3,35 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'presentation/providers/ble_providers.dart';
 import 'presentation/screens/permission_screen.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  final container = ProviderContainer();
-  await container.read(notificationServiceProvider).init();
-
-  runApp(
-    UncontrolledProviderScope(
-      container: container,
-      child: const BleTrackerApp(),
-    ),
-  );
+void main() {
+  runApp(const ProviderScope(child: BleTrackerApp()));
 }
 
-class BleTrackerApp extends StatelessWidget {
+class BleTrackerApp extends ConsumerStatefulWidget {
   const BleTrackerApp({super.key});
+
+  @override
+  ConsumerState<BleTrackerApp> createState() => _BleTrackerAppState();
+}
+
+class _BleTrackerAppState extends ConsumerState<BleTrackerApp> {
+  @override
+  void initState() {
+    super.initState();
+    // Deferred until after the first frame: the notification plugin's
+    // permission request needs an attached Activity, which isn't
+    // guaranteed yet if called synchronously before runApp() — doing so
+    // blocks the whole app on the splash screen indefinitely.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await ref.read(notificationServiceProvider).init();
+      } catch (e) {
+        // Out-of-range alerts are a non-critical enhancement — a device
+        // that can't initialize notifications should still scan and track.
+        debugPrint('Notification init failed: $e');
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

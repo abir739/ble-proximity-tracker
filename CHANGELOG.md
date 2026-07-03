@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 4 fixes — on-device verification follow-up
+- Fixed a real startup bug: `main()` was blocking `runApp()` on the notification plugin's permission request, which needs an attached Activity — froze the app on the splash screen indefinitely. Notification init now runs after the first frame and is wrapped so a failure there can't block scanning/tracking.
+- Simplified device tracking: tap the whole device row to track/untrack instead of a small icon-only button (more reliable tap target, easier to use).
+- Local Gradle workaround for a Windows build-lock issue unrelated to app code (see `gradle.properties`/`build.gradle.kts`).
+
 ## Phase 4 — Distance Estimation & Alerts
 - Added `EstimateDistance` use case: log-distance path loss formula (txPower=-59, n=2.7 default).
 - Added `OutOfRangeDetector`: fires once a tracked device has been beyond the distance threshold (3m default) continuously for 10s; injectable clock for deterministic testing; re-arms after returning in range.

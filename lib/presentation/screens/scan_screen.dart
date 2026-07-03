@@ -107,20 +107,20 @@ class _DeviceTile extends ConsumerWidget {
             '${device.rssi} dBm',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
-          IconButton(
-            icon: Icon(isTracked ? Icons.star : Icons.star_border),
-            tooltip: isTracked ? 'Stop tracking' : 'Track this device',
-            onPressed: () {
-              final notifier = ref.read(scanNotifierProvider.notifier);
-              if (isTracked) {
-                notifier.untrackDevice();
-              } else {
-                notifier.trackDevice(device.address);
-              }
-            },
-          ),
+          const SizedBox(width: 8),
+          Icon(isTracked ? Icons.star : Icons.star_border),
         ],
       ),
+      // The whole row is the tap target — a small icon-only target is
+      // fragile to hit, both for users and for automated UI testing.
+      onTap: () {
+        final notifier = ref.read(scanNotifierProvider.notifier);
+        if (isTracked) {
+          notifier.untrackDevice();
+        } else {
+          notifier.trackDevice(device.address);
+        }
+      },
     );
   }
 
