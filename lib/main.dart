@@ -1,10 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'presentation/providers/ble_providers.dart';
+import 'presentation/providers/settings_providers.dart';
 import 'presentation/screens/permission_screen.dart';
 
-void main() {
-  runApp(const ProviderScope(child: BleTrackerApp()));
+void main() async {
+  // Safe to await before runApp(): reading local storage needs no Activity,
+  // unlike the notification permission request handled below.
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+
+  runApp(
+    ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      child: const BleTrackerApp(),
+    ),
+  );
 }
 
 class BleTrackerApp extends ConsumerStatefulWidget {

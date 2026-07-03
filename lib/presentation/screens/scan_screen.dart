@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/ble_device.dart';
 import '../providers/ble_providers.dart';
+import 'settings_screen.dart';
 
 class ScanScreen extends ConsumerStatefulWidget {
   const ScanScreen({super.key});
@@ -40,6 +41,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               }
             },
           ),
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Alert settings',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+            ),
+          ),
         ],
       ),
       body: Column(
@@ -52,6 +60,18 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   }
 
   Widget _buildBody(ScanState scanState) {
+    if (scanState.bluetoothDisabled) {
+      return _EmptyState(
+        icon: Icons.bluetooth_disabled,
+        iconColor: Colors.orange,
+        title: 'Bluetooth is Off',
+        message: 'Turn Bluetooth back on to keep scanning for nearby devices.',
+        buttonLabel: 'Check Again',
+        onButtonPressed: () =>
+            ref.read(scanNotifierProvider.notifier).startScan(),
+      );
+    }
+
     if (scanState.errorMessage != null) {
       return _EmptyState(
         icon: Icons.error_outline,
@@ -201,6 +221,8 @@ class _EmptyState extends StatelessWidget {
     required this.title,
     required this.message,
     this.showSpinner = false,
+    this.buttonLabel,
+    this.onButtonPressed,
   });
 
   final IconData icon;
@@ -208,6 +230,8 @@ class _EmptyState extends StatelessWidget {
   final String title;
   final String message;
   final bool showSpinner;
+  final String? buttonLabel;
+  final VoidCallback? onButtonPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -240,6 +264,13 @@ class _EmptyState extends StatelessWidget {
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
+            if (buttonLabel != null) ...[
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: onButtonPressed,
+                child: Text(buttonLabel!),
+              ),
+            ],
           ],
         ),
       ),

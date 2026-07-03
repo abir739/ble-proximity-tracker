@@ -1,10 +1,14 @@
 package com.abir.ble_tracker.ble
 
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
 import io.flutter.plugin.common.EventChannel
 
@@ -45,6 +49,20 @@ class BleScannerManager(private val context: Context) {
         }
     }
 
+    // Scanning via BluetoothLeScanner doesn't fail on its own when the user
+    // disables Bluetooth mid-scan — it just silently stops returning
+    // results. This receiver surfaces that as an explicit error instead.
+    private val bluetoothStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+            if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF) {
+                Log.w(TAG, "Bluetooth disabled while scanning")
+                eventSink?.error("BT_DISABLED", "Bluetooth was turned off", null)
+                cleanUpState()
+            }
+        }
+    }
+
     fun startScan(sink: EventChannel.EventSink) {
         if (isScanning) return
 
@@ -62,6 +80,10 @@ class BleScannerManager(private val context: Context) {
             .build()
 
         scanner.startScan(null, settings, scanCallback)
+        context.registerReceiver(
+            bluetoothStateReceiver,
+            IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+        )
         isScanning = true
         Log.d(TAG, "BLE scan started")
     }
@@ -69,10 +91,23 @@ class BleScannerManager(private val context: Context) {
     fun stopScan() {
         if (!isScanning) return
         bluetoothAdapter?.bluetoothLeScanner?.stopScan(scanCallback)
+        cleanUpState()
+        Log.d(TAG, "BLE scan stopped")
+    }
+
+    private fun cleanUpState() {
         isScanning = false
         eventSink = null
         rssiCache.clear()
-        Log.d(TAG, "BLE scan stopped")
+        unregisterBluetoothStateReceiver()
+    }
+
+    private fun unregisterBluetoothStateReceiver() {
+        try {
+            context.unregisterReceiver(bluetoothStateReceiver)
+        } catch (e: IllegalArgumentException) {
+            // Already unregistered — safe to ignore.
+        }
     }
 
     fun isScanning(): Boolean = isScanning

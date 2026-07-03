@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +12,7 @@ import '../../domain/repositories/ble_repository.dart';
 import '../../domain/usecases/estimate_distance.dart';
 import '../../domain/usecases/out_of_range_detector.dart';
 import '../../domain/usecases/scan_devices.dart';
+import 'settings_providers.dart';
 
 final bleChannelDataSourceProvider = Provider<BleChannelDataSource>((ref) {
   return BleChannelDataSource();
@@ -42,6 +44,7 @@ class ScanState {
     this.devices = const [],
     this.isScanning = false,
     this.errorMessage,
+    this.bluetoothDisabled = false,
     this.trackedAddress,
     this.trackedDistanceMeters,
     this.isTrackedOutOfRange = false,
@@ -50,6 +53,10 @@ class ScanState {
   final List<BleDevice> devices;
   final bool isScanning;
   final String? errorMessage;
+  // Set when the scan stream reports Bluetooth is off/was turned off, so
+  // the UI can show a friendly "enable Bluetooth" prompt instead of a
+  // generic error screen.
+  final bool bluetoothDisabled;
   final String? trackedAddress;
   final double? trackedDistanceMeters;
   final bool isTrackedOutOfRange;
@@ -58,6 +65,7 @@ class ScanState {
     List<BleDevice>? devices,
     bool? isScanning,
     String? errorMessage,
+    bool? bluetoothDisabled,
     String? trackedAddress,
     double? trackedDistanceMeters,
     bool? isTrackedOutOfRange,
@@ -66,6 +74,7 @@ class ScanState {
       devices: devices ?? this.devices,
       isScanning: isScanning ?? this.isScanning,
       errorMessage: errorMessage,
+      bluetoothDisabled: bluetoothDisabled ?? false,
       trackedAddress: trackedAddress ?? this.trackedAddress,
       trackedDistanceMeters: trackedDistanceMeters ?? this.trackedDistanceMeters,
       isTrackedOutOfRange: isTrackedOutOfRange ?? this.isTrackedOutOfRange,
@@ -83,8 +92,6 @@ class ScanNotifier extends Notifier<ScanState> {
   // verified without a real 10-second wait.
   ScanNotifier({DateTime Function() clock = DateTime.now}) : _clock = clock;
 
-  static const outOfRangeThresholdMeters = 3.0;
-  static const outOfRangeSustainDuration = Duration(seconds: 10);
   // A tracked device that hasn't advertised in this long is treated as
   // having infinite distance — it may have gone out of range entirely
   // rather than just returning a weak reading.
@@ -121,9 +128,12 @@ class ScanNotifier extends Notifier<ScanState> {
     _subscription = scanDevices().listen(
       _onDeviceFound,
       onError: (Object error, StackTrace _) {
+        final isBluetoothError = error is PlatformException &&
+            (error.code == 'BT_DISABLED' || error.code == 'BT_UNAVAILABLE');
         state = state.copyWith(
           isScanning: false,
-          errorMessage: error.toString(),
+          bluetoothDisabled: isBluetoothError,
+          errorMessage: isBluetoothError ? null : error.toString(),
         );
       },
     );
@@ -147,9 +157,10 @@ class ScanNotifier extends Notifier<ScanState> {
 
   void trackDevice(String address) {
     _stalenessTimer?.cancel();
+    final settings = ref.read(alertSettingsProvider);
     _detector = OutOfRangeDetector(
-      thresholdMeters: outOfRangeThresholdMeters,
-      sustainDuration: outOfRangeSustainDuration,
+      thresholdMeters: settings.thresholdMeters,
+      sustainDuration: settings.sustainDuration,
       now: _clock,
     );
 
@@ -215,9 +226,10 @@ class ScanNotifier extends Notifier<ScanState> {
 
   void _evaluateTrackedDistance(double distanceMeters) {
     final shouldAlert = _detector?.update(distanceMeters) ?? false;
+    final thresholdMeters = ref.read(alertSettingsProvider).thresholdMeters;
     state = state.copyWith(
       trackedDistanceMeters: distanceMeters,
-      isTrackedOutOfRange: distanceMeters > outOfRangeThresholdMeters,
+      isTrackedOutOfRange: distanceMeters > thresholdMeters,
     );
 
     if (shouldAlert) {

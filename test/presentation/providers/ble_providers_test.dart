@@ -1,14 +1,18 @@
 import 'dart:async';
 
 import 'package:ble_tracker/data/services/notification_service.dart';
+import 'package:flutter/services.dart';
+import 'package:ble_tracker/domain/entities/alert_settings.dart';
 import 'package:ble_tracker/domain/entities/ble_device.dart';
 import 'package:ble_tracker/domain/repositories/ble_repository.dart';
 import 'package:ble_tracker/domain/usecases/scan_devices.dart';
 import 'package:ble_tracker/presentation/providers/ble_providers.dart';
+import 'package:ble_tracker/presentation/providers/settings_providers.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockBleRepository extends Mock implements BleRepository {}
 
@@ -91,6 +95,20 @@ void main() {
       expect(state.isScanning, isFalse);
       expect(state.errorMessage, contains('BT_UNAVAILABLE'));
     });
+
+    test('a BT_DISABLED platform error sets bluetoothDisabled instead of a generic error', () async {
+      container.read(scanNotifierProvider.notifier).startScan();
+
+      controller.addError(
+        PlatformException(code: 'BT_DISABLED', message: 'Bluetooth was turned off'),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final state = container.read(scanNotifierProvider);
+      expect(state.isScanning, isFalse);
+      expect(state.bluetoothDisabled, isTrue);
+      expect(state.errorMessage, isNull);
+    });
   });
 
   group('tracking', () {
@@ -100,7 +118,7 @@ void main() {
     late _FakeNotificationService notificationService;
     late DateTime fakeNow;
 
-    setUp(() {
+    setUp(() async {
       repository = _MockBleRepository();
       controller = StreamController<BleDevice>.broadcast();
       when(() => repository.scanDevices()).thenAnswer((_) => controller.stream);
@@ -108,8 +126,12 @@ void main() {
       notificationService = _FakeNotificationService();
       fakeNow = DateTime(2026, 1, 1, 12, 0, 0);
 
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
       container = ProviderContainer(
         overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
           scanDevicesUseCaseProvider.overrideWith(
             (ref) => ScanDevices(repository),
           ),
@@ -166,7 +188,7 @@ void main() {
       expect(container.read(scanNotifierProvider).isTrackedOutOfRange, isTrue);
       expect(notificationService.alerts, isEmpty);
 
-      fakeNow = fakeNow.add(ScanNotifier.outOfRangeSustainDuration);
+      fakeNow = fakeNow.add(AlertSettings.defaults.sustainDuration);
       controller.add(const BleDevice(name: 'Earbuds', address: 'AA:BB', rssi: -95));
       await Future<void>.delayed(Duration.zero);
 
