@@ -9,5 +9,3 @@ Flutter app with native Android (Kotlin) BLE integration via Platform Channels �
 - **Phase 3** — Flutter integration: Clean Architecture domain/data layers, Riverpod state, live `ScanScreen` (done)
 - **Phase 4** — Distance estimation, "track this device", sustained out-of-range alerts with local notifications (done; unit-tested, on-device confirmation pending)
 
-See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full phase breakdown and [CHANGELOG.md](CHANGELOG.md) for what changed in each phase.
-
