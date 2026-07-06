@@ -48,3 +48,21 @@ dependencies {
 flutter {
     source = "../.."
 }
+
+// When BLE_TRACKER_BUILD_DIR redirects the real build output elsewhere (see
+// android/build.gradle.kts — works around a persistent Windows file-lock
+// under the default build/ path), Flutter's own tooling still only looks
+// for the finished APK at the DEFAULT path. This mirrors just the small
+// "outputs" folder there after every build so `flutter run`/`flutter build`
+// succeed without any manual step, on any machine (a no-op copy onto itself
+// when the override isn't set, i.e. every machine other than this one).
+tasks.matching { it.name == "assembleDebug" || it.name == "assembleRelease" }.configureEach {
+    doLast {
+        val overrideOutputs = layout.buildDirectory.dir("outputs").get().asFile
+        val defaultOutputs = File(rootProject.projectDir, "../build/app/outputs")
+        if (overrideOutputs.canonicalPath != defaultOutputs.canonicalPath) {
+            defaultOutputs.mkdirs()
+            overrideOutputs.copyRecursively(defaultOutputs, overwrite = true)
+        }
+    }
+}

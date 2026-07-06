@@ -1,5 +1,6 @@
 package com.abir.ble_tracker
 
+import com.abir.ble_tracker.ble.BleGattManager
 import com.abir.ble_tracker.ble.BleScannerManager
 import com.abir.ble_tracker.channels.BleEventChannel
 import com.abir.ble_tracker.channels.BleMethodChannel
@@ -13,6 +14,8 @@ class MainActivity : FlutterActivity() {
     private val methodChannelName = "com.abir.ble_tracker/ble"
     private val eventChannelName = "com.abir.ble_tracker/ble_scan_results"
 
+    private val gattManager by lazy { BleGattManager(applicationContext) }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -22,11 +25,17 @@ class MainActivity : FlutterActivity() {
             channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, methodChannelName),
             context = applicationContext,
             scannerManager = scannerManager,
+            gattManager = gattManager,
         )
 
         BleEventChannel(
             channel = EventChannel(flutterEngine.dartExecutor.binaryMessenger, eventChannelName),
             scannerManager = scannerManager,
         )
+    }
+
+    override fun onDestroy() {
+        gattManager.release()
+        super.onDestroy()
     }
 }
