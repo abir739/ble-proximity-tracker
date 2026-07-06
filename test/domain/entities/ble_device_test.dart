@@ -19,12 +19,31 @@ void main() {
     });
 
     test('copyWith replaces only rssi', () {
-      const original = BleDevice(name: 'Earbuds', address: 'AA:BB', rssi: -60);
+      const original = BleDevice(
+        name: 'Earbuds',
+        address: 'AA:BB',
+        rssi: -60,
+        manufacturer: 'Apple',
+      );
       final updated = original.copyWith(rssi: -55);
 
       expect(updated.name, original.name);
       expect(updated.address, original.address);
       expect(updated.rssi, -55);
+      expect(updated.manufacturer, original.manufacturer);
+    });
+
+    test('manufacturer defaults to null and participates in equality', () {
+      const withoutManufacturer = BleDevice(name: 'Unknown', address: 'AA:BB', rssi: -60);
+      const withManufacturer = BleDevice(
+        name: 'Unknown',
+        address: 'AA:BB',
+        rssi: -60,
+        manufacturer: 'Apple',
+      );
+
+      expect(withoutManufacturer.manufacturer, isNull);
+      expect(withoutManufacturer, isNot(equals(withManufacturer)));
     });
   });
 }

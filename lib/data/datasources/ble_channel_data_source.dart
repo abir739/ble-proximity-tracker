@@ -36,4 +36,22 @@ class BleChannelDataSource {
         .receiveBroadcastStream()
         .map((event) => Map<String, dynamic>.from(event as Map));
   }
+
+  // Connection failures are meaningful to the caller (unlike the methods
+  // above), so PlatformException is allowed to propagate here.
+  Future<List<String>> connectAndDiscoverServices(String address) async {
+    final result = await _methodChannel.invokeMethod<List<Object?>>(
+      'connectAndDiscoverServices',
+      {'address': address},
+    );
+    return result?.cast<String>() ?? const [];
+  }
+
+  Future<void> disconnectGatt() async {
+    try {
+      await _methodChannel.invokeMethod('disconnectGatt');
+    } on PlatformException {
+      // Already disconnected — safe to ignore.
+    }
+  }
 }

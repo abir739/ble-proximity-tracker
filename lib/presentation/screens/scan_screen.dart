@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/ble_device.dart';
 import '../providers/ble_providers.dart';
+import 'device_detail_screen.dart';
 import 'settings_screen.dart';
 
 class ScanScreen extends ConsumerStatefulWidget {
@@ -112,19 +113,24 @@ class _DeviceTile extends ConsumerWidget {
     final trackedAddress =
         ref.watch(scanNotifierProvider.select((s) => s.trackedAddress));
     final isTracked = device.address == trackedAddress;
+    final estimateDistance = ref.watch(estimateDistanceProvider);
+    final distance = estimateDistance(device.rssi);
+    final displayName = device.name == 'Unknown' && device.manufacturer != null
+        ? '${device.manufacturer} Device'
+        : device.name;
 
     return ListTile(
       tileColor: isTracked
           ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3)
           : null,
       leading: Icon(_signalIcon(device.rssi), color: _signalColor(device.rssi)),
-      title: Text(device.name),
+      title: Text(displayName),
       subtitle: Text(device.address),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            '${device.rssi} dBm',
+            '${device.rssi} dBm · ${distance.toStringAsFixed(1)} m',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(width: 8),
@@ -141,6 +147,9 @@ class _DeviceTile extends ConsumerWidget {
           notifier.trackDevice(device.address);
         }
       },
+      onLongPress: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => DeviceDetailScreen(device)),
+      ),
     );
   }
 

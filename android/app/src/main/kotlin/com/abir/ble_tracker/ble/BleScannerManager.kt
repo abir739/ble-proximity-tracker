@@ -17,6 +17,15 @@ class BleScannerManager(private val context: Context) {
     companion object {
         private const val TAG = "BleScannerManager"
         private const val SMOOTHING_ALPHA = 0.3
+
+        // Bluetooth SIG-assigned company identifiers — a small, high-confidence
+        // subset (not the full ~4000-entry registry) used only to turn an
+        // unnamed advertisement into a friendlier "Apple Device" style label.
+        private val KNOWN_MANUFACTURERS = mapOf(
+            0x004C to "Apple",
+            0x00E0 to "Google",
+            0x0006 to "Microsoft",
+        )
     }
 
     private val bluetoothAdapter by lazy {
@@ -37,6 +46,7 @@ class BleScannerManager(private val context: Context) {
                 name = result.device.name ?: "Unknown",
                 address = address,
                 rssi = smoothedRssi.toInt(),
+                manufacturer = lookupManufacturer(result),
             )
 
             Log.d(TAG, "Found: ${device.name} (${device.address})  RSSI: ${device.rssi} dBm")
@@ -111,6 +121,14 @@ class BleScannerManager(private val context: Context) {
     }
 
     fun isScanning(): Boolean = isScanning
+
+    // Advertisements often carry a manufacturer ID even when no device name
+    // is present — this gives a friendlier fallback than a bare "Unknown".
+    private fun lookupManufacturer(result: ScanResult): String? {
+        val manufacturerData = result.scanRecord?.manufacturerSpecificData ?: return null
+        if (manufacturerData.size() == 0) return null
+        return KNOWN_MANUFACTURERS[manufacturerData.keyAt(0)]
+    }
 
     // Exponential moving average: smooths noisy RSSI readings per device
     private fun smoothRssi(address: String, newRssi: Double): Double {

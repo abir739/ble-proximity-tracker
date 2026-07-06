@@ -23,6 +23,7 @@ class BleRepositoryImpl implements BleRepository {
         name: raw['name'] as String,
         address: raw['address'] as String,
         rssi: raw['rssi'] as int,
+        manufacturer: raw['manufacturer'] as String?,
       ),
     );
   }
