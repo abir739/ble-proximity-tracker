@@ -54,4 +54,12 @@ class BleChannelDataSource {
       // Already disconnected — safe to ignore.
     }
   }
+
+  // Ring's domain-level outcomes (success/unsupported/failed) always come
+  // back as a successful map result per the native contract — PlatformException
+  // here means a precondition was violated (not connected, already busy).
+  Future<Map<String, dynamic>> ringDevice() async {
+    final result = await _methodChannel.invokeMethod<Map<Object?, Object?>>('ringDevice');
+    return Map<String, dynamic>.from(result ?? const {});
+  }
 }

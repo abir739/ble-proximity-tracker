@@ -5,7 +5,9 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -14,6 +16,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.MethodChannel
+import java.util.UUID
 
 // Manages a single GATT connection at a time: connect -> discover services ->
 // (later) ring -> disconnect. Kept deliberately simple (one connection, one
@@ -29,12 +32,19 @@ import io.flutter.plugin.common.MethodChannel
 // locks/synchronization are needed anywhere in this class.
 class BleGattManager(private val context: Context) {
 
-    private enum class GattOperation { CONNECTING, DISCOVERING_SERVICES }
+    private enum class GattOperation { CONNECTING, DISCOVERING_SERVICES, RINGING }
 
     companion object {
         private const val TAG = "BleGattManager"
         private const val CONNECT_TIMEOUT_MS = 15_000L
         private const val DISCOVERY_TIMEOUT_MS = 10_000L
+        private const val WRITE_TIMEOUT_MS = 5_000L
+
+        private val IMMEDIATE_ALERT_SERVICE_UUID: UUID =
+            UUID.fromString("00001802-0000-1000-8000-00805f9b34fb")
+        private val ALERT_LEVEL_CHARACTERISTIC_UUID: UUID =
+            UUID.fromString("00002a06-0000-1000-8000-00805f9b34fb")
+        private const val ALERT_LEVEL_HIGH: Byte = 0x02
     }
 
     private val bluetoothAdapter by lazy {
@@ -46,6 +56,10 @@ class BleGattManager(private val context: Context) {
     private var currentOperation: GattOperation? = null
     private var pendingResult: MethodChannel.Result? = null
     private var pendingTimeout: Runnable? = null
+    // Whether the in-flight ring write expects an ack. A "no response" write
+    // has no BLE-spec-guaranteed callback, so a timeout for one means
+    // success (nothing to wait for), not failure.
+    private var pendingWriteExpectsResponse: Boolean = true
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
@@ -54,6 +68,14 @@ class BleGattManager(private val context: Context) {
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             mainHandler.post { handleServicesDiscovered(gatt, status) }
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int,
+        ) {
+            mainHandler.post { handleCharacteristicWrite(gatt, characteristic, status) }
         }
     }
 
@@ -102,6 +124,71 @@ class BleGattManager(private val context: Context) {
         bluetoothGatt = gatt
     }
 
+    // No address argument — operates on the connection already opened by
+    // connectAndDiscoverServices. Always resolves via result.success(map)
+    // once past preconditions; result.error is reserved for calls made
+    // under the wrong conditions (not connected, already busy), never for
+    // "we asked the device and it said no" outcomes.
+    fun ringDevice(result: MethodChannel.Result) {
+        if (!hasBluetoothConnectPermission()) {
+            result.error("PERMISSION_DENIED", "BLUETOOTH_CONNECT not granted", null)
+            return
+        }
+        if (currentOperation != null) {
+            result.error("OPERATION_IN_PROGRESS", "Another GATT operation is already running", null)
+            return
+        }
+        val gatt = bluetoothGatt
+        if (gatt == null) {
+            result.error("NOT_CONNECTED", "No active GATT connection", null)
+            return
+        }
+
+        val service = gatt.getService(IMMEDIATE_ALERT_SERVICE_UUID)
+        val characteristic = service?.getCharacteristic(ALERT_LEVEL_CHARACTERISTIC_UUID)
+        if (characteristic == null) {
+            result.success(mapOf("outcome" to "unsupported"))
+            return
+        }
+
+        val supportsWriteWithResponse =
+            characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
+        val supportsWriteNoResponse =
+            characteristic.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
+        if (!supportsWriteWithResponse && !supportsWriteNoResponse) {
+            result.success(mapOf("outcome" to "unsupported"))
+            return
+        }
+
+        val writeType = if (supportsWriteWithResponse) {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        } else {
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        }
+        pendingWriteExpectsResponse = supportsWriteWithResponse
+
+        val value = byteArrayOf(ALERT_LEVEL_HIGH)
+        val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(characteristic, value, writeType) == BluetoothStatusCodes.SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            characteristic.writeType = writeType
+            @Suppress("DEPRECATION")
+            characteristic.value = value
+            @Suppress("DEPRECATION")
+            gatt.writeCharacteristic(characteristic)
+        }
+
+        if (!started) {
+            result.success(mapOf("outcome" to "failed", "reason" to "write_not_initiated"))
+            return
+        }
+
+        currentOperation = GattOperation.RINGING
+        pendingResult = result
+        scheduleTimeout(WRITE_TIMEOUT_MS) { onWriteTimeout() }
+    }
+
     fun disconnectGatt(result: MethodChannel.Result) {
         supersedePendingOperation()
         teardownConnection()
@@ -123,9 +210,7 @@ class BleGattManager(private val context: Context) {
             // was out of range or dropped the link during connect/discovery.
             Log.w(TAG, "GATT error, status=$status, newState=$newState")
             teardownConnection()
-            if (currentOperation != null) {
-                finishError("CONNECT_FAILED", "GATT error, status=$status")
-            }
+            failCurrentOperation("GATT error, status=$status")
             return
         }
 
@@ -141,12 +226,24 @@ class BleGattManager(private val context: Context) {
             // else: spurious re-notification while already connected — ignore.
         } else if (newState == BluetoothGatt.STATE_DISCONNECTED) {
             teardownConnection()
-            if (currentOperation != null) {
-                finishError("CONNECT_FAILED", "Disconnected during operation")
-            }
-            // else: idle drop (connected, then device wandered off before any
-            // further call) — next connectAndDiscoverServices/ringDevice call
-            // will see bluetoothGatt == null and report accordingly.
+            failCurrentOperation("Disconnected during operation")
+            // If currentOperation was null, this was an idle drop (connected,
+            // then device wandered off before any further call) — the next
+            // connectAndDiscoverServices/ringDevice call will see
+            // bluetoothGatt == null and report accordingly.
+        }
+    }
+
+    // Resolves whatever operation (if any) was in flight when the
+    // connection failed/dropped. A ring write in progress resolves via its
+    // tri-state success contract ("failed", not an error); connect/discovery
+    // failures resolve as a real error, since there's no partial-success
+    // concept for those.
+    private fun failCurrentOperation(reason: String) {
+        if (currentOperation == GattOperation.RINGING) {
+            finishSuccess(mapOf("outcome" to "failed", "reason" to reason))
+        } else if (currentOperation != null) {
+            finishError("CONNECT_FAILED", reason)
         }
     }
 
@@ -162,6 +259,22 @@ class BleGattManager(private val context: Context) {
         }
     }
 
+    private fun handleCharacteristicWrite(
+        gatt: BluetoothGatt,
+        characteristic: BluetoothGattCharacteristic,
+        status: Int,
+    ) {
+        if (gatt !== bluetoothGatt) return
+        if (currentOperation != GattOperation.RINGING) return
+        if (characteristic.uuid != ALERT_LEVEL_CHARACTERISTIC_UUID) return
+
+        if (status == BluetoothGatt.GATT_SUCCESS) {
+            finishSuccess(mapOf("outcome" to "success"))
+        } else {
+            finishSuccess(mapOf("outcome" to "failed", "reason" to "gatt_error", "gattStatus" to status))
+        }
+    }
+
     private fun onConnectTimeout() {
         if (currentOperation != GattOperation.CONNECTING) return
         teardownConnection()
@@ -174,12 +287,28 @@ class BleGattManager(private val context: Context) {
         finishError("DISCOVERY_FAILED", "Timed out waiting for service discovery")
     }
 
+    private fun onWriteTimeout() {
+        if (currentOperation != GattOperation.RINGING) return
+        // A "write no response" has no BLE-spec-guaranteed ack, so a timeout
+        // there is the expected/normal case, not a failure.
+        if (pendingWriteExpectsResponse) {
+            finishSuccess(mapOf("outcome" to "failed", "reason" to "timeout"))
+        } else {
+            finishSuccess(mapOf("outcome" to "success"))
+        }
+    }
+
     private fun supersedePendingOperation() {
         cancelTimeout()
+        val op = currentOperation
         val result = pendingResult ?: return
         pendingResult = null
         currentOperation = null
-        result.error("CANCELLED", "Superseded by a new request", null)
+        if (op == GattOperation.RINGING) {
+            result.success(mapOf("outcome" to "failed", "reason" to "cancelled"))
+        } else {
+            result.error("CANCELLED", "Superseded by a new request", null)
+        }
     }
 
     // Immediate, synchronous disconnect()+close() rather than waiting for a

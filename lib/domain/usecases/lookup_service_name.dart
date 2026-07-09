@@ -4,10 +4,12 @@
 class LookupServiceName {
   const LookupServiceName();
 
+  static const immediateAlertUuid = '00001802-0000-1000-8000-00805f9b34fb';
+
   static const _knownServices = {
     '00001800-0000-1000-8000-00805f9b34fb': 'Generic Access',
     '00001801-0000-1000-8000-00805f9b34fb': 'Generic Attribute',
-    '00001802-0000-1000-8000-00805f9b34fb': 'Immediate Alert',
+    immediateAlertUuid: 'Immediate Alert',
     '0000180a-0000-1000-8000-00805f9b34fb': 'Device Information',
     '0000180f-0000-1000-8000-00805f9b34fb': 'Battery Service',
   };

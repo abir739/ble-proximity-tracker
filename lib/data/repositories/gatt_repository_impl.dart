@@ -13,4 +13,17 @@ class GattRepositoryImpl implements GattRepository {
 
   @override
   Future<void> disconnect() => _dataSource.disconnectGatt();
+
+  @override
+  Future<RingResult> ringDevice() async {
+    final raw = await _dataSource.ringDevice();
+    switch (raw['outcome']) {
+      case 'success':
+        return RingResult.success;
+      case 'unsupported':
+        return RingResult.unsupported;
+      default:
+        return RingResult.failed;
+    }
+  }
 }

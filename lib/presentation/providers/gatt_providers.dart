@@ -16,16 +16,27 @@ final lookupServiceNameProvider = Provider<LookupServiceName>((ref) {
 
 enum ConnectionStatus { connecting, connected, failed }
 
+enum RingStatus { idle, ringing, success, unsupported, failed }
+
 class DeviceDetailState {
   const DeviceDetailState({
     this.status = ConnectionStatus.connecting,
     this.services = const [],
     this.errorMessage,
+    this.ringStatus = RingStatus.idle,
   });
 
   final ConnectionStatus status;
   final List<GattServiceInfo> services;
   final String? errorMessage;
+  final RingStatus ringStatus;
+
+  DeviceDetailState copyWithRingStatus(RingStatus ringStatus) => DeviceDetailState(
+        status: status,
+        services: services,
+        errorMessage: errorMessage,
+        ringStatus: ringStatus,
+      );
 }
 
 // Scoped to a single "device detail" screen visit — autoDispose (on the
@@ -55,6 +66,20 @@ class DeviceDetailNotifier extends Notifier<DeviceDetailState> {
       state = DeviceDetailState(status: ConnectionStatus.connected, services: services);
     } catch (e) {
       state = DeviceDetailState(status: ConnectionStatus.failed, errorMessage: e.toString());
+    }
+  }
+
+  Future<void> ring() async {
+    state = state.copyWithRingStatus(RingStatus.ringing);
+    try {
+      final result = await _repository.ringDevice();
+      state = state.copyWithRingStatus(switch (result) {
+        RingResult.success => RingStatus.success,
+        RingResult.unsupported => RingStatus.unsupported,
+        RingResult.failed => RingStatus.failed,
+      });
+    } catch (e) {
+      state = state.copyWithRingStatus(RingStatus.failed);
     }
   }
 }

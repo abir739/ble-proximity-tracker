@@ -36,6 +36,7 @@ class BleMethodChannel(
                     }
                 }
                 "disconnectGatt" -> gattManager.disconnectGatt(result)
+                "ringDevice" -> gattManager.ringDevice(result)
                 else -> result.notImplemented()
             }
         }
