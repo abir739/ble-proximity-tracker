@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/ble_device.dart';
 import '../../domain/usecases/lookup_service_name.dart';
 import '../providers/gatt_providers.dart';
+import '../widgets/radar_pulse.dart';
 
 class DeviceDetailScreen extends ConsumerStatefulWidget {
   const DeviceDetailScreen(this.device, {super.key});
@@ -30,13 +31,13 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.device.name)),
       body: switch (state.status) {
-        ConnectionStatus.connecting => const Center(
+        ConnectionStatus.connecting => Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Connecting…'),
+                const RadarPulse(size: 120),
+                const SizedBox(height: 8),
+                const Text('Connecting…'),
               ],
             ),
           ),
@@ -130,15 +131,36 @@ class _RingSection extends ConsumerWidget {
                 : () => ref.read(deviceDetailNotifierProvider.notifier).ring(),
           ),
           const SizedBox(height: 8),
-          Text(switch (ringStatus) {
-            RingStatus.idle => '',
-            RingStatus.ringing => 'Ringing…',
-            RingStatus.success => 'Alert sent.',
-            RingStatus.unsupported => "This device doesn't support remote alerts.",
-            RingStatus.failed => 'Could not ring this device.',
-          }),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (_statusIcon(ringStatus) != null) ...[
+                Icon(_statusIcon(ringStatus), color: _statusColor(ringStatus), size: 18),
+                const SizedBox(width: 6),
+              ],
+              Text(switch (ringStatus) {
+                RingStatus.idle => '',
+                RingStatus.ringing => 'Ringing…',
+                RingStatus.success => 'Alert sent.',
+                RingStatus.unsupported => "This device doesn't support remote alerts.",
+                RingStatus.failed => 'Could not ring this device.',
+              }),
+            ],
+          ),
         ],
       ),
     );
   }
+
+  IconData? _statusIcon(RingStatus status) => switch (status) {
+        RingStatus.success => Icons.check_circle,
+        RingStatus.failed || RingStatus.unsupported => Icons.info_outline,
+        _ => null,
+      };
+
+  Color? _statusColor(RingStatus status) => switch (status) {
+        RingStatus.success => Colors.green,
+        RingStatus.failed || RingStatus.unsupported => Colors.orange,
+        _ => null,
+      };
 }

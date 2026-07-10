@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/ble_device.dart';
 import '../providers/ble_providers.dart';
+import '../widgets/radar_pulse.dart';
 import 'device_detail_screen.dart';
 import 'settings_screen.dart';
 
@@ -94,10 +95,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       );
     }
 
-    return ListView.separated(
+    return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: scanState.devices.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) => _DeviceTile(scanState.devices[index]),
     );
   }
@@ -119,36 +119,47 @@ class _DeviceTile extends ConsumerWidget {
         ? '${device.manufacturer} Device'
         : device.name;
 
-    return ListTile(
-      tileColor: isTracked
-          ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.3)
+    final signalColor = _signalColor(device.rssi);
+
+    return Card(
+      color: isTracked
+          ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35)
           : null,
-      leading: Icon(_signalIcon(device.rssi), color: _signalColor(device.rssi)),
-      title: Text(displayName),
-      subtitle: Text(device.address),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '${device.rssi} dBm · ${distance.toStringAsFixed(1)} m',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(width: 8),
-          Icon(isTracked ? Icons.star : Icons.star_border),
-        ],
-      ),
-      // The whole row is the tap target — a small icon-only target is
-      // fragile to hit, both for users and for automated UI testing.
-      onTap: () {
-        final notifier = ref.read(scanNotifierProvider.notifier);
-        if (isTracked) {
-          notifier.untrackDevice();
-        } else {
-          notifier.trackDevice(device.address);
-        }
-      },
-      onLongPress: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => DeviceDetailScreen(device)),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        leading: CircleAvatar(
+          backgroundColor: signalColor.withValues(alpha: 0.15),
+          child: Icon(_signalIcon(device.rssi), color: signalColor),
+        ),
+        title: Text(displayName, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(device.address),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${device.rssi} dBm · ${distance.toStringAsFixed(1)} m',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              isTracked ? Icons.star : Icons.star_border,
+              color: isTracked ? Colors.amber : null,
+            ),
+          ],
+        ),
+        // The whole row is the tap target — a small icon-only target is
+        // fragile to hit, both for users and for automated UI testing.
+        onTap: () {
+          final notifier = ref.read(scanNotifierProvider.notifier);
+          if (isTracked) {
+            notifier.untrackDevice();
+          } else {
+            notifier.trackDevice(device.address);
+          }
+        },
+        onLongPress: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => DeviceDetailScreen(device)),
+        ),
       ),
     );
   }
@@ -186,32 +197,37 @@ class _TrackedDeviceBanner extends ConsumerWidget {
     final isOutOfRange = scanState.isTrackedOutOfRange;
     final color = isOutOfRange ? Colors.red : Colors.green;
 
-    return Container(
-      width: double.infinity,
-      color: color.withValues(alpha: 0.12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Icon(isOutOfRange ? Icons.gps_off : Icons.gps_fixed, color: color),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Tracking: $name',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Text(_distanceLabel(distance)),
-              ],
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      color: color.withValues(alpha: 0.1),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: color.withValues(alpha: 0.2),
+              child: Icon(isOutOfRange ? Icons.gps_off : Icons.gps_fixed, color: color),
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close),
-            tooltip: 'Stop tracking',
-            onPressed: () => ref.read(scanNotifierProvider.notifier).untrackDevice(),
-          ),
-        ],
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Tracking: $name',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  Text(_distanceLabel(distance)),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Stop tracking',
+              onPressed: () => ref.read(scanNotifierProvider.notifier).untrackDevice(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -252,9 +268,9 @@ class _EmptyState extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (showSpinner)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 24),
-                child: CircularProgressIndicator(),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: RadarPulse(color: iconColor),
               )
             else
               Icon(icon, size: 80, color: iconColor),
