@@ -2,7 +2,7 @@
 
 A Flutter + native Android (Kotlin) app for finding nearby Bluetooth Low Energy devices, tracking one of them, and getting alerted when it goes out of range — with a real GATT connection to inspect a device's services and attempt to ring it, not just passive scanning.
 
-Built as a portfolio project to demonstrate Flutter/Kotlin Platform Channel integration and real BLE GATT communication, following Clean Architecture end to end.
+This project demonstrates Flutter/Kotlin Platform Channel integration and real BLE GATT communication, following Clean Architecture end to end.
 
 ## Features
 
