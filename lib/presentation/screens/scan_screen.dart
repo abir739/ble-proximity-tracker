@@ -115,9 +115,7 @@ class _DeviceTile extends ConsumerWidget {
     final isTracked = device.address == trackedAddress;
     final estimateDistance = ref.watch(estimateDistanceProvider);
     final distance = estimateDistance(device.rssi);
-    final displayName = device.name == 'Unknown' && device.manufacturer != null
-        ? '${device.manufacturer} Device'
-        : device.name;
+    final displayName = device.displayName;
 
     final signalColor = _signalColor(device.rssi);
 
@@ -192,7 +190,7 @@ class _TrackedDeviceBanner extends ConsumerWidget {
           (d) => d.address == address,
           orElse: () => BleDevice(name: 'Device', address: address, rssi: 0),
         )
-        .name;
+        .displayName;
     final distance = scanState.trackedDistanceMeters;
     final isOutOfRange = scanState.isTrackedOutOfRange;
     final color = isOutOfRange ? Colors.red : Colors.green;

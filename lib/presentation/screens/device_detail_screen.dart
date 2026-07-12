@@ -29,7 +29,7 @@ class _DeviceDetailScreenState extends ConsumerState<DeviceDetailScreen> {
     final state = ref.watch(deviceDetailNotifierProvider);
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.device.name)),
+      appBar: AppBar(title: Text(widget.device.displayName)),
       body: switch (state.status) {
         ConnectionStatus.connecting => Center(
             child: Column(

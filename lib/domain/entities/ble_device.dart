@@ -11,6 +11,11 @@ class BleDevice {
   final int rssi;
   final String? manufacturer;
 
+  // Falls back to a manufacturer-based label ("Apple Device") when the
+  // advertisement carried no name — friendlier than a bare "Unknown".
+  String get displayName =>
+      name == 'Unknown' && manufacturer != null ? '$manufacturer Device' : name;
+
   BleDevice copyWith({int? rssi}) => BleDevice(
         name: name,
         address: address,

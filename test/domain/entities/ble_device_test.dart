@@ -45,5 +45,20 @@ void main() {
       expect(withoutManufacturer.manufacturer, isNull);
       expect(withoutManufacturer, isNot(equals(withManufacturer)));
     });
+
+    test('displayName falls back to manufacturer only when name is Unknown', () {
+      const namedDevice = BleDevice(name: 'Earbuds', address: 'AA:BB', rssi: -60);
+      const unknownWithManufacturer = BleDevice(
+        name: 'Unknown',
+        address: 'AA:BB',
+        rssi: -60,
+        manufacturer: 'Apple',
+      );
+      const unknownWithoutManufacturer = BleDevice(name: 'Unknown', address: 'AA:BB', rssi: -60);
+
+      expect(namedDevice.displayName, 'Earbuds');
+      expect(unknownWithManufacturer.displayName, 'Apple Device');
+      expect(unknownWithoutManufacturer.displayName, 'Unknown');
+    });
   });
 }
