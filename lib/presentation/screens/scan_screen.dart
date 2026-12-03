@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../widgets/proximity_radar.dart';
 import '../widgets/radar_pulse.dart';
 import '../widgets/signal_bars.dart';
+import '../widgets/status_view.dart';
 import 'finder_screen.dart';
 import 'settings_screen.dart';
 
@@ -66,35 +67,38 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   Widget _buildBody(ScanState scanState) {
     if (scanState.bluetoothDisabled) {
-      return _EmptyState(
+      return StatusView(
         icon: Icons.bluetooth_disabled,
-        iconColor: AppColors.fair,
+        color: AppColors.fair,
         title: 'Bluetooth is off',
         message: 'Turn Bluetooth back on to keep scanning for nearby devices.',
         buttonLabel: 'Check again',
-        onButtonPressed: () =>
-            ref.read(scanNotifierProvider.notifier).startScan(),
+        onPressed: () => ref.read(scanNotifierProvider.notifier).startScan(),
       );
     }
 
     if (scanState.errorMessage != null) {
-      return _EmptyState(
+      return StatusView(
         icon: Icons.error_outline,
-        iconColor: AppColors.weak,
+        color: AppColors.weak,
         title: 'Scan error',
         message: scanState.errorMessage!,
+        buttonLabel: 'Try again',
+        onPressed: () => ref.read(scanNotifierProvider.notifier).startScan(),
       );
     }
 
     if (scanState.devices.isEmpty) {
-      return _EmptyState(
+      return StatusView(
         icon: Icons.bluetooth_searching,
-        iconColor: AppColors.accent,
+        color: AppColors.accent,
+        visual: scanState.isScanning
+            ? const RadarPulse(color: AppColors.accent, size: 180)
+            : null,
         title: scanState.isScanning ? 'Scanning…' : 'No devices found',
         message: scanState.isScanning
             ? 'Looking for nearby Bluetooth devices.'
             : 'Move closer to a device, then tap Scan to try again.',
-        showRadar: scanState.isScanning,
       );
     }
 
@@ -465,77 +469,6 @@ class _TrackedDeviceBanner extends ConsumerWidget {
                 ref.read(scanNotifierProvider.notifier).untrackDevice(),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.message,
-    this.showRadar = false,
-    this.buttonLabel,
-    this.onButtonPressed,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String message;
-  final bool showRadar;
-  final String? buttonLabel;
-  final VoidCallback? onButtonPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (showRadar)
-              RadarPulse(color: iconColor, size: 180)
-            else
-              Container(
-                width: 112,
-                height: 112,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: iconColor.withValues(alpha: 0.12),
-                ),
-                child: Icon(icon, size: 52, color: iconColor),
-              ),
-            const SizedBox(height: 24),
-            Text(
-              title,
-              style: theme.textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w800),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              message,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: AppColors.textMuted, height: 1.4),
-              textAlign: TextAlign.center,
-            ),
-            if (buttonLabel != null) ...[
-              const SizedBox(height: 28),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: onButtonPressed,
-                  child: Text(buttonLabel!),
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

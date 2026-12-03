@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../data/datasources/ble_channel_data_source.dart';
+import '../theme/app_theme.dart';
+import '../widgets/radar_pulse.dart';
+import '../widgets/status_view.dart';
 import 'scan_screen.dart';
 
 enum _PermissionState {
@@ -77,106 +80,65 @@ class _PermissionScreenState extends State<PermissionScreen> {
   Widget _buildContent() {
     switch (_state) {
       case _PermissionState.checking:
-        return const Center(child: CircularProgressIndicator());
+        return const StatusView(
+          icon: Icons.bluetooth_searching,
+          color: AppColors.accent,
+          visual: SizedBox(
+            width: 112,
+            height: 112,
+            child: Padding(
+              padding: EdgeInsets.all(36),
+              child: CircularProgressIndicator(strokeWidth: 3),
+            ),
+          ),
+          title: 'Checking Bluetooth…',
+          message: 'Making sure Bluetooth is on and the app has permission.',
+        );
 
       case _PermissionState.bluetoothOff:
-        return _StatusCard(
+        return StatusView(
           icon: Icons.bluetooth_disabled,
-          iconColor: Colors.orange,
-          title: 'Bluetooth is Off',
-          message:
-              'Please enable Bluetooth so the app can scan for nearby devices.',
-          buttonLabel: 'Check Again',
+          color: AppColors.fair,
+          title: 'Bluetooth is off',
+          message: 'Turn on Bluetooth so the app can find devices around you.',
+          buttonLabel: 'Check again',
           onPressed: _checkAll,
         );
 
       case _PermissionState.permissionDenied:
-        return _StatusCard(
+        return StatusView(
           icon: Icons.lock_outline,
-          iconColor: Colors.red,
-          title: 'Permissions Required',
-          message:
-              'This app needs Bluetooth and Location access to find nearby BLE devices.',
-          buttonLabel: 'Grant Permissions',
+          color: AppColors.weak,
+          title: 'Permission needed',
+          message: 'To find nearby Bluetooth devices, the app needs '
+              'Bluetooth access (and location on older Android versions). '
+              'It never shares your location.',
+          buttonLabel: 'Allow access',
           onPressed: _checkAll,
         );
 
       case _PermissionState.permissionPermanentlyDenied:
-        return _StatusCard(
+        return StatusView(
           icon: Icons.lock,
-          iconColor: Colors.red,
-          title: 'Permissions Blocked',
-          message:
-              'Permissions were permanently denied. Please enable them in app settings.',
-          buttonLabel: 'Open Settings',
+          color: AppColors.weak,
+          title: 'Permission blocked',
+          message: 'Bluetooth access was turned off for this app. '
+              'Open app settings and allow "Nearby devices" to continue.',
+          buttonLabel: 'Open settings',
           onPressed: _openSettingsAndRecheck,
         );
 
       case _PermissionState.ready:
-        return _StatusCard(
+        return StatusView(
           icon: Icons.bluetooth_searching,
-          iconColor: Colors.green,
-          title: 'Ready to Scan',
-          message: 'All permissions granted. You\'re ready to find nearby BLE devices.',
-          buttonLabel: 'Start Scanning',
+          color: AppColors.accent,
+          visual: const RadarPulse(color: AppColors.accent, size: 160),
+          title: 'Ready to scan',
+          message: 'See which Bluetooth devices are around you, how close '
+              'they are, and get alerted if one gets left behind.',
+          buttonLabel: 'Start scanning',
           onPressed: _goToScanScreen,
         );
     }
-  }
-}
-
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({
-    required this.icon,
-    required this.iconColor,
-    required this.title,
-    required this.message,
-    required this.buttonLabel,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String title;
-  final String message;
-  final String buttonLabel;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 80, color: iconColor),
-            const SizedBox(height: 24),
-            Text(
-              title,
-              style: theme.textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              message,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 32),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: onPressed,
-                child: Text(buttonLabel),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
