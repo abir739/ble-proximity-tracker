@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'presentation/providers/ble_providers.dart';
 import 'presentation/providers/settings_providers.dart';
 import 'presentation/screens/permission_screen.dart';
+import 'presentation/theme/app_theme.dart';
 
 void main() async {
   // Safe to await before runApp(): reading local storage needs no Activity,
@@ -50,22 +51,8 @@ class _BleTrackerAppState extends ConsumerState<BleTrackerApp> {
     return MaterialApp(
       title: 'BLE Proximity Tracker',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
-        useMaterial3: true,
-        appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-      ),
+      theme: AppTheme.dark,
+      themeMode: ThemeMode.dark,
       home: const PermissionScreen(),
     );
   }

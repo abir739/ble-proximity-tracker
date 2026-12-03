@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_theme.dart';
+
 // Concentric rings expanding and fading from a center icon — a lightweight,
 // dependency-free stand-in for the "radar" scanning animation common in
 // BLE-finder apps, built from plain widgets (no CustomPainter needed).
 class RadarPulse extends StatefulWidget {
-  const RadarPulse({super.key, this.color = Colors.blue, this.size = 160});
+  const RadarPulse({super.key, this.color = AppColors.accent, this.size = 160});
 
   final Color color;
   final double size;
