@@ -1,5 +1,6 @@
 import '../../domain/entities/ble_device.dart';
 import '../../domain/repositories/ble_repository.dart';
+import '../../domain/usecases/classify_device.dart';
 import '../datasources/ble_channel_data_source.dart';
 
 class BleRepositoryImpl implements BleRepository {
@@ -24,6 +25,17 @@ class BleRepositoryImpl implements BleRepository {
         address: raw['address'] as String,
         rssi: raw['rssi'] as int,
         manufacturer: raw['manufacturer'] as String?,
+        type: classifyDevice(
+          appearance: raw['appearance'] as int?,
+          serviceUuids:
+              (raw['serviceUuids'] as List<Object?>?)
+                  ?.whereType<String>()
+                  .toList() ??
+              const [],
+          microsoftData: (raw['microsoftData'] as List<Object?>?)
+              ?.whereType<int>()
+              .toList(),
+        ),
       ),
     );
   }

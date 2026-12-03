@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/ble_device.dart';
+import '../../domain/entities/device_type.dart';
 import '../formatting/signal_format.dart';
 import '../providers/ble_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/device_type_icon.dart';
 import '../widgets/proximity_radar.dart';
 import '../widgets/radar_pulse.dart';
 import '../widgets/signal_bars.dart';
@@ -273,7 +275,13 @@ class _DeviceCard extends ConsumerWidget {
                   color: AppColors.surfaceHigh,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: SignalBars(rssi: device.rssi),
+                child: Icon(
+                  iconForDeviceType(device.type),
+                  semanticLabel: labelForDeviceType(device.type),
+                  color: device.type == DeviceType.unknown
+                      ? AppColors.textMuted
+                      : AppColors.accent,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -319,11 +327,18 @@ class _DeviceCard extends ConsumerWidget {
                 distance: distance,
                 color: isStale ? AppColors.textMuted : signalColorOf(device.rssi),
               ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${device.rssi} dBm',
-                    style: textTheme.labelSmall
-                        ?.copyWith(color: AppColors.textMuted),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SignalBars(rssi: device.rssi, height: 12),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${device.rssi} dBm',
+                        style: textTheme.labelSmall
+                            ?.copyWith(color: AppColors.textMuted),
+                      ),
+                    ],
                   ),
                 ],
               ),

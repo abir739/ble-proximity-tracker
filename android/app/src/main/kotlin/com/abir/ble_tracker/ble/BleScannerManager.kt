@@ -31,6 +31,10 @@ class BleScannerManager(private val context: Context) {
         // Bluetooth SIG-assigned company identifiers — a small, high-confidence
         // subset (not the full ~4000-entry registry) used only to turn an
         // unnamed advertisement into a friendlier "Apple Device" style label.
+        // Advertising-data type for "Appearance" (Bluetooth Core Spec Supplement).
+        private const val AD_TYPE_APPEARANCE = 0x19
+        private const val MICROSOFT_COMPANY_ID = 0x0006
+
         private val KNOWN_MANUFACTURERS = mapOf(
             0x004C to "Apple",
             0x00E0 to "Google",
@@ -68,6 +72,12 @@ class BleScannerManager(private val context: Context) {
                 address = address,
                 rssi = smoothedRssi.toInt(),
                 manufacturer = lookupManufacturer(result),
+                appearance = parseAppearance(result.scanRecord?.bytes),
+                serviceUuids = result.scanRecord?.serviceUuids
+                    ?.map { it.uuid.toString() }
+                    ?: emptyList(),
+                microsoftData = result.scanRecord
+                    ?.getManufacturerSpecificData(MICROSOFT_COMPANY_ID),
             )
 
             Log.d(TAG, "Found: ${device.name} (${device.address})  RSSI: ${device.rssi} dBm")
@@ -171,6 +181,30 @@ class BleScannerManager(private val context: Context) {
         val manufacturerData = result.scanRecord?.manufacturerSpecificData ?: return null
         if (manufacturerData.size() == 0) return null
         return KNOWN_MANUFACTURERS[manufacturerData.keyAt(0)]
+    }
+
+    // Android only exposes Appearance through a parsed API from Android 13, so
+    // read it from the raw advertisement bytes, which works on every version.
+    // The payload is a list of [length][type][data...] structures, where
+    // length counts the type byte plus the data.
+    private fun parseAppearance(bytes: ByteArray?): Int? {
+        if (bytes == null) return null
+        var i = 0
+        while (i < bytes.size) {
+            val length = bytes[i].toInt() and 0xFF
+            if (length == 0) break // zero length marks the end of the data
+            val typeIndex = i + 1
+            if (typeIndex + length > bytes.size) break // truncated record
+            val type = bytes[typeIndex].toInt() and 0xFF
+            if (type == AD_TYPE_APPEARANCE && length >= 3) {
+                // 16-bit value, little-endian: low byte first.
+                val low = bytes[typeIndex + 1].toInt() and 0xFF
+                val high = bytes[typeIndex + 2].toInt() and 0xFF
+                return (high shl 8) or low
+            }
+            i += length + 1
+        }
+        return null
     }
 
     // Exponential moving average: smooths noisy RSSI readings per device

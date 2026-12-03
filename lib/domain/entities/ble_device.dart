@@ -1,15 +1,19 @@
+import 'device_type.dart';
+
 class BleDevice {
   const BleDevice({
     required this.name,
     required this.address,
     required this.rssi,
     this.manufacturer,
+    this.type = DeviceType.unknown,
   });
 
   final String name;
   final String address;
   final int rssi;
   final String? manufacturer;
+  final DeviceType type;
 
   // Falls back to a manufacturer-based label ("Apple Device") when the
   // advertisement carried no name — friendlier than a bare "Unknown".
@@ -17,11 +21,12 @@ class BleDevice {
       name == 'Unknown' && manufacturer != null ? '$manufacturer Device' : name;
 
   BleDevice copyWith({int? rssi}) => BleDevice(
-        name: name,
-        address: address,
-        rssi: rssi ?? this.rssi,
-        manufacturer: manufacturer,
-      );
+    name: name,
+    address: address,
+    rssi: rssi ?? this.rssi,
+    manufacturer: manufacturer,
+    type: type,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -29,12 +34,13 @@ class BleDevice {
       other.address == address &&
       other.name == name &&
       other.rssi == rssi &&
-      other.manufacturer == manufacturer;
+      other.manufacturer == manufacturer &&
+      other.type == type;
 
   @override
-  int get hashCode => Object.hash(name, address, rssi, manufacturer);
+  int get hashCode => Object.hash(name, address, rssi, manufacturer, type);
 
   @override
   String toString() =>
-      'BleDevice(name: $name, address: $address, rssi: $rssi, manufacturer: $manufacturer)';
+      'BleDevice(name: $name, address: $address, rssi: $rssi, manufacturer: $manufacturer, type: ${type.name})';
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/ble_device.dart';
+import '../../domain/entities/device_type.dart';
 import '../../domain/usecases/found_detector.dart';
 import '../formatting/proximity.dart';
 import '../formatting/signal_format.dart';
@@ -11,6 +12,7 @@ import '../providers/ble_providers.dart';
 import '../providers/feedback_providers.dart';
 import '../providers/settings_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/device_type_icon.dart';
 import '../widgets/signal_bars.dart';
 import 'device_detail_screen.dart';
 
@@ -177,6 +179,24 @@ class _FinderScreenState extends ConsumerState<FinderScreen>
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(
             children: [
+              // Only shown when the device told us what it is; "Unknown
+              // type" next to every unnamed device would be noise.
+              if (device.type != DeviceType.unknown) ...[
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(iconForDeviceType(device.type),
+                        size: 16, color: AppColors.accent),
+                    const SizedBox(width: 6),
+                    Text(
+                      labelForDeviceType(device.type),
+                      style: textTheme.labelLarge
+                          ?.copyWith(color: AppColors.accent),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+              ],
               Text(
                 device.address,
                 style: textTheme.bodySmall?.copyWith(
