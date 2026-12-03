@@ -77,3 +77,7 @@ The unit tests cover the logic worth proving: distance and trend, "Found it!" an
 - Classic devices only answer while in pairing mode, and show a single reading rather than a live distance.
 - Most phones and laptops refuse GATT connections from strangers. The app reports this clearly.
 - Scanning stops when the screen is off. Background scanning is not built yet.
+
+## License
+
+[MIT](LICENSE) © 2026 Abir Cherif
