@@ -5,6 +5,7 @@ import '../../domain/entities/ble_device.dart';
 import '../formatting/signal_format.dart';
 import '../providers/ble_providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/proximity_radar.dart';
 import '../widgets/radar_pulse.dart';
 import '../widgets/signal_bars.dart';
 import 'device_detail_screen.dart';
@@ -93,16 +94,55 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 16),
-      itemCount: scanState.devices.length + 1,
+      itemCount: scanState.devices.length + 2,
       itemBuilder: (context, index) {
-        if (index == 0) {
+        if (index == 0) return _RadarSection(scanState);
+        if (index == 1) {
           return _ListHeader(
             count: scanState.devices.length,
             isScanning: scanState.isScanning,
           );
         }
-        return _DeviceCard(scanState.devices[index - 1]);
+        return _DeviceCard(scanState.devices[index - 2]);
       },
+    );
+  }
+}
+
+class _RadarSection extends ConsumerWidget {
+  const _RadarSection(this.scanState);
+
+  final ScanState scanState;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final estimateDistance = ref.watch(estimateDistanceProvider);
+    final blips = [
+      for (final device in scanState.devices)
+        RadarBlip(
+          address: device.address,
+          distanceMeters: estimateDistance(device.rssi),
+          rssi: device.rssi,
+          isTracked: device.address == scanState.trackedAddress,
+        ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Column(
+        children: [
+          ProximityRadar(blips: blips, isScanning: scanState.isScanning),
+          const SizedBox(height: 8),
+          Text(
+            "Distance from you · direction isn't measurable over BLE",
+            textAlign: TextAlign.center,
+            style: Theme.of(context)
+                .textTheme
+                .labelSmall
+                ?.copyWith(color: AppColors.textMuted),
+          ),
+        ],
+      ),
     );
   }
 }
