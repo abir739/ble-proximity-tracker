@@ -9,6 +9,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import io.flutter.plugin.common.EventChannel
 
@@ -17,6 +19,14 @@ class BleScannerManager(private val context: Context) {
     companion object {
         private const val TAG = "BleScannerManager"
         private const val SMOOTHING_ALPHA = 0.3
+
+        // Android silently downgrades a long-running *unfiltered* scan to
+        // "opportunistic" mode (results only arrive when some other app is
+        // scanning): after 30 min on stock Android, after just 5 min on the
+        // Samsung test device (seen in logcat as handleRegularScanTimeout).
+        // Restarting before that limit keeps results flowing. 4 min also stays
+        // far below Android's other limit: max 5 scan starts per 30 s.
+        private const val SCAN_RESTART_INTERVAL_MS = 4 * 60 * 1000L
 
         // Bluetooth SIG-assigned company identifiers — a small, high-confidence
         // subset (not the full ~4000-entry registry) used only to turn an
@@ -35,6 +45,17 @@ class BleScannerManager(private val context: Context) {
     private var eventSink: EventChannel.EventSink? = null
     private val rssiCache = mutableMapOf<String, Double>()
     private var isScanning = false
+    private var scanSettings: ScanSettings? = null
+
+    // Main-thread handler: BLE scanner calls and the Flutter event sink are
+    // both used from the main thread elsewhere, so the restart runs there too.
+    private val restartHandler = Handler(Looper.getMainLooper())
+    private val restartScanRunnable = object : Runnable {
+        override fun run() {
+            restartScan()
+            restartHandler.postDelayed(this, SCAN_RESTART_INTERVAL_MS)
+        }
+    }
 
     private val scanCallback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -88,8 +109,10 @@ class BleScannerManager(private val context: Context) {
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .build()
+        scanSettings = settings
 
         scanner.startScan(null, settings, scanCallback)
+        restartHandler.postDelayed(restartScanRunnable, SCAN_RESTART_INTERVAL_MS)
         context.registerReceiver(
             bluetoothStateReceiver,
             IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
@@ -105,7 +128,27 @@ class BleScannerManager(private val context: Context) {
         Log.d(TAG, "BLE scan stopped")
     }
 
+    // Stop + start on the same callback. The RSSI cache is deliberately kept,
+    // so smoothed distances carry on without a jump; the Dart side never sees
+    // the restart, only an uninterrupted stream of results.
+    private fun restartScan() {
+        if (!isScanning) return
+        val scanner = bluetoothAdapter?.bluetoothLeScanner ?: return
+        val settings = scanSettings ?: return
+        try {
+            scanner.stopScan(scanCallback)
+            scanner.startScan(null, settings, scanCallback)
+            Log.d(TAG, "BLE scan restarted to avoid the unfiltered-scan timeout")
+        } catch (e: IllegalStateException) {
+            // Bluetooth turned off between checks — the state receiver
+            // reports that to Flutter, so there's nothing more to do here.
+            Log.w(TAG, "Scan restart skipped: ${e.message}")
+        }
+    }
+
     private fun cleanUpState() {
+        restartHandler.removeCallbacks(restartScanRunnable)
+        scanSettings = null
         isScanning = false
         eventSink = null
         rssiCache.clear()
