@@ -1,33 +1,31 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/services/feedback_service.dart';
+import '../../domain/entities/finder_feedback_settings.dart';
+import 'settings_providers.dart';
 
 final feedbackServiceProvider = Provider<FeedbackService>((ref) {
   return FeedbackService();
 });
 
-class FinderFeedbackSettings {
-  const FinderFeedbackSettings({this.vibrate = true, this.sound = false});
-
-  final bool vibrate;
-  final bool sound;
-
-  bool get isAnyOn => vibrate || sound;
-}
-
-// Kept in memory for now: the toggles reset when the app restarts.
+// Loaded from and saved to SharedPreferences (via SettingsRepository), so the
+// user's choice survives an app restart.
 class FinderFeedbackNotifier extends Notifier<FinderFeedbackSettings> {
   @override
-  FinderFeedbackSettings build() => const FinderFeedbackSettings();
+  FinderFeedbackSettings build() =>
+      ref.watch(settingsRepositoryProvider).loadFinderFeedback();
 
-  void toggleVibrate() => state =
-      FinderFeedbackSettings(vibrate: !state.vibrate, sound: state.sound);
+  void toggleVibrate() => _update(state.copyWith(vibrate: !state.vibrate));
 
-  void toggleSound() => state =
-      FinderFeedbackSettings(vibrate: state.vibrate, sound: !state.sound);
+  void toggleSound() => _update(state.copyWith(sound: !state.sound));
+
+  void _update(FinderFeedbackSettings next) {
+    state = next;
+    ref.read(settingsRepositoryProvider).saveFinderFeedback(next);
+  }
 }
 
 final finderFeedbackProvider =
     NotifierProvider<FinderFeedbackNotifier, FinderFeedbackSettings>(
-  FinderFeedbackNotifier.new,
-);
+      FinderFeedbackNotifier.new,
+    );
