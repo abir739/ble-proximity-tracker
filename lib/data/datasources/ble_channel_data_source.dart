@@ -7,7 +7,8 @@ class BleChannelDataSource {
 
   Future<bool> isBluetoothEnabled() async {
     try {
-      return await _methodChannel.invokeMethod<bool>('isBluetoothEnabled') ?? false;
+      return await _methodChannel.invokeMethod<bool>('isBluetoothEnabled') ??
+          false;
     } on PlatformException {
       return false;
     }
@@ -32,9 +33,9 @@ class BleChannelDataSource {
   // Subscribing to this stream starts the BLE scan on the native side.
   // Cancelling the subscription stops it automatically.
   Stream<Map<String, dynamic>> get scanResults {
-    return _eventChannel
-        .receiveBroadcastStream()
-        .map((event) => Map<String, dynamic>.from(event as Map));
+    return _eventChannel.receiveBroadcastStream().map(
+      (event) => Map<String, dynamic>.from(event as Map),
+    );
   }
 
   // Connection failures are meaningful to the caller (unlike the methods
@@ -45,6 +46,18 @@ class BleChannelDataSource {
       {'address': address},
     );
     return result?.cast<String>() ?? const [];
+  }
+
+  // Takes ~12 s: the native side answers when Android's search finishes.
+  // PlatformException propagates so the UI can say why a search failed.
+  Future<List<Map<String, dynamic>>> discoverClassicDevices() async {
+    final result = await _methodChannel.invokeMethod<List<Object?>>(
+      'discoverClassicDevices',
+    );
+    return [
+      for (final item in result ?? const [])
+        Map<String, dynamic>.from(item! as Map),
+    ];
   }
 
   Future<void> disconnectGatt() async {
@@ -59,7 +72,9 @@ class BleChannelDataSource {
   // back as a successful map result per the native contract — PlatformException
   // here means a precondition was violated (not connected, already busy).
   Future<Map<String, dynamic>> ringDevice() async {
-    final result = await _methodChannel.invokeMethod<Map<Object?, Object?>>('ringDevice');
+    final result = await _methodChannel.invokeMethod<Map<Object?, Object?>>(
+      'ringDevice',
+    );
     return Map<String, dynamic>.from(result ?? const {});
   }
 }

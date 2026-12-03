@@ -11,6 +11,7 @@ data class BleDevice(
     val serviceUuids: List<String> = emptyList(),
     // Manufacturer data under Microsoft's company ID (0x0006), without the ID.
     val microsoftData: ByteArray? = null,
+    val isPaired: Boolean = false,
 )
 
 fun BleDevice.toMap(): Map<String, Any?> = mapOf(
@@ -21,4 +22,5 @@ fun BleDevice.toMap(): Map<String, Any?> = mapOf(
     "appearance" to appearance,
     "serviceUuids" to serviceUuids,
     "microsoftData" to microsoftData,
+    "isPaired" to isPaired,
 )

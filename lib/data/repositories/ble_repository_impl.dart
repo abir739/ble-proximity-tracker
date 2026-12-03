@@ -1,4 +1,5 @@
 import '../../domain/entities/ble_device.dart';
+import '../../domain/entities/classic_device.dart';
 import '../../domain/repositories/ble_repository.dart';
 import '../../domain/usecases/classify_device.dart';
 import '../datasources/ble_channel_data_source.dart';
@@ -36,7 +37,23 @@ class BleRepositoryImpl implements BleRepository {
               ?.whereType<int>()
               .toList(),
         ),
+        isPaired: raw['isPaired'] as bool? ?? false,
       ),
     );
+  }
+
+  @override
+  Future<List<ClassicDevice>> discoverClassicDevices() async {
+    final raw = await _dataSource.discoverClassicDevices();
+    return [
+      for (final item in raw)
+        ClassicDevice(
+          name: item['name'] as String? ?? 'Unknown',
+          address: item['address'] as String,
+          rssi: item['rssi'] as int?,
+          type: classifyClassicDevice(item['deviceClass'] as int?),
+          isPaired: item['isPaired'] as bool? ?? false,
+        ),
+    ];
   }
 }

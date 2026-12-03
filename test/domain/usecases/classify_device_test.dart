@@ -81,6 +81,30 @@ void main() {
       ); // Xbox
     });
 
+    test('classic device classes map to types', () {
+      expect(classifyClassicDevice(0x010C), DeviceType.computer); // laptop
+      expect(classifyClassicDevice(0x020C), DeviceType.phone); // smartphone
+      expect(classifyClassicDevice(0x0540), DeviceType.input); // keyboard
+    });
+
+    test('audio/video is split by minor class: headphones vs TV', () {
+      expect(classifyClassicDevice(0x0418), DeviceType.audio); // headphones
+      expect(classifyClassicDevice(0x0404), DeviceType.audio); // headset
+      expect(classifyClassicDevice(0x043C), DeviceType.tv); // TV
+      expect(classifyClassicDevice(0x0424), DeviceType.tv); // set-top box
+      // Uncategorized audio/video, or a camera: no honest icon for it.
+      expect(classifyClassicDevice(0x0400), DeviceType.unknown);
+      expect(classifyClassicDevice(0x0430), DeviceType.unknown);
+    });
+
+    test('unknown and missing classes are unknown', () {
+      expect(
+        classifyClassicDevice(0x1F00),
+        DeviceType.unknown,
+      ); // uncategorized
+      expect(classifyClassicDevice(null), DeviceType.unknown);
+    });
+
     test('ignores vendor UUIDs and malformed strings', () {
       expect(
         classifyDevice(

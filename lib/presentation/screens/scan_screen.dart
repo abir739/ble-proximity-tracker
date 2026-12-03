@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/ble_device.dart';
+import '../../domain/entities/classic_device.dart';
 import '../../domain/entities/device_type.dart';
 import '../formatting/signal_format.dart';
 import '../providers/ble_providers.dart';
+import '../providers/classic_search_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/device_type_icon.dart';
 import '../widgets/proximity_radar.dart';
@@ -48,9 +50,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           IconButton(
             icon: const Icon(Icons.tune),
             tooltip: 'Alert settings',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),
           const SizedBox(width: 4),
         ],
@@ -106,9 +108,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 16),
-      itemCount: scanState.devices.length + 2,
+      // +3: radar, list header, and the Classic section at the end.
+      itemCount: scanState.devices.length + 3,
       itemBuilder: (context, index) {
         if (index == 0) return _RadarSection(scanState);
+        if (index == scanState.devices.length + 2) {
+          return const _ClassicSection();
+        }
         if (index == 1) {
           return _ListHeader(
             count: scanState.devices.length,
@@ -150,10 +156,9 @@ class _RadarSection extends ConsumerWidget {
           Text(
             "Distance from you · direction isn't measurable over BLE",
             textAlign: TextAlign.center,
-            style: Theme.of(context)
-                .textTheme
-                .labelSmall
-                ?.copyWith(color: AppColors.textMuted),
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: AppColors.textMuted),
           ),
         ],
       ),
@@ -191,10 +196,9 @@ class _ListHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context)
-        .textTheme
-        .bodySmall
-        ?.copyWith(color: AppColors.textMuted);
+    final muted = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: AppColors.textMuted);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
@@ -237,11 +241,13 @@ class _DeviceCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final trackedAddress =
-        ref.watch(scanNotifierProvider.select((s) => s.trackedAddress));
+    final trackedAddress = ref.watch(
+      scanNotifierProvider.select((s) => s.trackedAddress),
+    );
     final isTracked = device.address == trackedAddress;
-    final lastSeen =
-        ref.watch(scanNotifierProvider.select((s) => s.lastSeen[device.address]));
+    final lastSeen = ref.watch(
+      scanNotifierProvider.select((s) => s.lastSeen[device.address]),
+    );
     final isStale = _isStale(lastSeen);
     final distance = isStale
         ? double.infinity
@@ -260,9 +266,9 @@ class _DeviceCard extends ConsumerWidget {
       child: InkWell(
         // The whole card is the tap target — a small icon-only target is
         // fragile to hit, both for users and for automated UI testing.
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => FinderScreen(device)),
-        ),
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => FinderScreen(device))),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
           child: Row(
@@ -295,10 +301,15 @@ class _DeviceCard extends ConsumerWidget {
                             device.displayName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
+                        if (device.isPaired) ...[
+                          const SizedBox(width: 8),
+                          const _Pill(label: 'PAIRED', color: AppColors.strong),
+                        ],
                         if (isTracked) ...[
                           const SizedBox(width: 8),
                           const _Pill(label: 'TRACKING'),
@@ -324,9 +335,11 @@ class _DeviceCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   _DistanceChip(
-                distance: distance,
-                color: isStale ? AppColors.textMuted : signalColorOf(device.rssi),
-              ),
+                    distance: distance,
+                    color: isStale
+                        ? AppColors.textMuted
+                        : signalColorOf(device.rssi),
+                  ),
                   const SizedBox(height: 6),
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -335,8 +348,9 @@ class _DeviceCard extends ConsumerWidget {
                       const SizedBox(width: 6),
                       Text(
                         '${device.rssi} dBm',
-                        style: textTheme.labelSmall
-                            ?.copyWith(color: AppColors.textMuted),
+                        style: textTheme.labelSmall?.copyWith(
+                          color: AppColors.textMuted,
+                        ),
                       ),
                     ],
                   ),
@@ -464,8 +478,9 @@ class _TrackedDeviceBanner extends ConsumerWidget {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),
@@ -484,6 +499,184 @@ class _TrackedDeviceBanner extends ConsumerWidget {
                 ref.read(scanNotifierProvider.notifier).untrackDevice(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// Bluetooth Classic devices (headphones, speakers, cars) never show up in the
+// live BLE scan. This section runs a one-off Classic search on demand.
+class _ClassicSection extends ConsumerWidget {
+  const _ClassicSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final search = ref.watch(classicSearchProvider);
+    final textTheme = Theme.of(context).textTheme;
+    final muted = textTheme.bodySmall?.copyWith(color: AppColors.textMuted);
+
+    final String hint;
+    if (search.isSearching) {
+      hint = 'Searching… this takes about 12 seconds.';
+    } else if (search.errorMessage != null) {
+      hint = search.errorMessage!;
+    } else if (search.hasSearched && search.devices.isEmpty) {
+      hint =
+          'Nothing answered. Put the device in pairing mode, then search again.';
+    } else if (search.hasSearched) {
+      hint = 'Signal is a single reading from the search, not live.';
+    } else {
+      hint =
+          "Headphones, speakers and cars don't appear in the live scan. "
+          'They answer a classic search while in pairing mode.';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    'Classic Bluetooth',
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              if (search.isSearching)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else
+                TextButton.icon(
+                  icon: const Icon(Icons.search, size: 18),
+                  label: Text(search.hasSearched ? 'Search again' : 'Search'),
+                  onPressed: () =>
+                      ref.read(classicSearchProvider.notifier).search(),
+                ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Text(
+              hint,
+              style: search.errorMessage != null
+                  ? muted?.copyWith(color: AppColors.weak)
+                  : muted,
+            ),
+          ),
+          for (final device in search.devices) _ClassicCard(device),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClassicCard extends ConsumerWidget {
+  const _ClassicCard(this.device);
+
+  final ClassicDevice device;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final textTheme = Theme.of(context).textTheme;
+    final rssi = device.rssi;
+
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppColors.outline),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceHigh,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                iconForDeviceType(device.type),
+                semanticLabel: labelForDeviceType(device.type),
+                color: device.type == DeviceType.unknown
+                    ? AppColors.textMuted
+                    : AppColors.accent,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          device.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (device.isPaired) ...[
+                        const SizedBox(width: 8),
+                        const _Pill(label: 'PAIRED', color: AppColors.strong),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    device.address,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.textMuted,
+                      fontFamily: 'monospace',
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (rssi != null) ...[
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _DistanceChip(
+                    distance: ref.watch(estimateDistanceProvider)(rssi),
+                    color: signalColorOf(rssi),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$rssi dBm',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -2,6 +2,7 @@ package com.abir.ble_tracker
 
 import com.abir.ble_tracker.ble.BleGattManager
 import com.abir.ble_tracker.ble.BleScannerManager
+import com.abir.ble_tracker.ble.ClassicDiscoveryManager
 import com.abir.ble_tracker.channels.BleEventChannel
 import com.abir.ble_tracker.channels.BleMethodChannel
 import com.abir.ble_tracker.channels.FeedbackMethodChannel
@@ -19,6 +20,7 @@ class MainActivity : FlutterActivity() {
 
     private val gattManager by lazy { BleGattManager(applicationContext) }
     private val feedbackManager by lazy { FeedbackManager(applicationContext) }
+    private val classicDiscoveryManager by lazy { ClassicDiscoveryManager(applicationContext) }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -30,6 +32,7 @@ class MainActivity : FlutterActivity() {
             context = applicationContext,
             scannerManager = scannerManager,
             gattManager = gattManager,
+            classicDiscoveryManager = classicDiscoveryManager,
         )
 
         BleEventChannel(
@@ -45,6 +48,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         gattManager.release()
+        classicDiscoveryManager.cancel()
         feedbackManager.release()
         super.onDestroy()
     }

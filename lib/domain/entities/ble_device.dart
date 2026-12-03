@@ -7,6 +7,7 @@ class BleDevice {
     required this.rssi,
     this.manufacturer,
     this.type = DeviceType.unknown,
+    this.isPaired = false,
   });
 
   final String name;
@@ -14,6 +15,8 @@ class BleDevice {
   final int rssi;
   final String? manufacturer;
   final DeviceType type;
+  // Paired with this phone; the name then comes from Android's pairing record.
+  final bool isPaired;
 
   // Falls back to a manufacturer-based label ("Apple Device") when the
   // advertisement carried no name — friendlier than a bare "Unknown".
@@ -26,6 +29,7 @@ class BleDevice {
     rssi: rssi ?? this.rssi,
     manufacturer: manufacturer,
     type: type,
+    isPaired: isPaired,
   );
 
   @override
@@ -35,12 +39,14 @@ class BleDevice {
       other.name == name &&
       other.rssi == rssi &&
       other.manufacturer == manufacturer &&
-      other.type == type;
+      other.type == type &&
+      other.isPaired == isPaired;
 
   @override
-  int get hashCode => Object.hash(name, address, rssi, manufacturer, type);
+  int get hashCode =>
+      Object.hash(name, address, rssi, manufacturer, type, isPaired);
 
   @override
   String toString() =>
-      'BleDevice(name: $name, address: $address, rssi: $rssi, manufacturer: $manufacturer, type: ${type.name})';
+      'BleDevice(name: $name, address: $address, rssi: $rssi, manufacturer: $manufacturer, type: ${type.name}, isPaired: $isPaired)';
 }

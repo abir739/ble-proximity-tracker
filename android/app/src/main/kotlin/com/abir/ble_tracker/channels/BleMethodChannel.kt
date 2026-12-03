@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import com.abir.ble_tracker.ble.BleGattManager
 import com.abir.ble_tracker.ble.BleScannerManager
+import com.abir.ble_tracker.ble.ClassicDiscoveryManager
 import io.flutter.plugin.common.MethodChannel
 
 class BleMethodChannel(
@@ -11,6 +12,7 @@ class BleMethodChannel(
     private val context: Context,
     private val scannerManager: BleScannerManager,
     private val gattManager: BleGattManager,
+    private val classicDiscoveryManager: ClassicDiscoveryManager,
 ) {
 
     init {
@@ -37,6 +39,8 @@ class BleMethodChannel(
                 }
                 "disconnectGatt" -> gattManager.disconnectGatt(result)
                 "ringDevice" -> gattManager.ringDevice(result)
+                // Answers when the ~12 s search ends, with every device found.
+                "discoverClassicDevices" -> classicDiscoveryManager.discover(result)
                 else -> result.notImplemented()
             }
         }

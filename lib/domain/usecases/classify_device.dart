@@ -96,3 +96,34 @@ int? _shortUuidOf(String uuid) {
   }
   return int.tryParse(lower.substring(4, 8), radix: 16);
 }
+
+// Bluetooth Classic devices report a "Class of Device" instead of an
+// Appearance. Android's BluetoothClass.getDeviceClass() gives the major class
+// (bits 12..8) and minor class (bits 7..2) together, e.g. 0x0418 = headphones.
+DeviceType classifyClassicDevice(int? deviceClass) {
+  if (deviceClass == null) return DeviceType.unknown;
+  return switch (deviceClass & 0x1F00) {
+    0x0100 => DeviceType.computer,
+    0x0200 => DeviceType.phone,
+    // Audio/video holds both headphones and TVs, so the minor class decides.
+    0x0400 => _audioVideoMinor[deviceClass] ?? DeviceType.unknown,
+    0x0500 => DeviceType.input, // peripheral: keyboard, mouse, gamepad
+    0x0700 => DeviceType.watch, // wearable
+    0x0900 => DeviceType.health,
+    _ => DeviceType.unknown,
+  };
+}
+
+// android.bluetooth.BluetoothClass.Device.AUDIO_VIDEO_* values.
+const _audioVideoMinor = <int, DeviceType>{
+  0x0404: DeviceType.audio, // wearable headset
+  0x0408: DeviceType.audio, // hands-free
+  0x0414: DeviceType.audio, // loudspeaker
+  0x0418: DeviceType.audio, // headphones
+  0x041C: DeviceType.audio, // portable audio
+  0x0420: DeviceType.audio, // car audio
+  0x0428: DeviceType.audio, // hi-fi audio
+  0x0424: DeviceType.tv, // set-top box
+  0x0438: DeviceType.tv, // video monitor
+  0x043C: DeviceType.tv, // video display and loudspeaker (a TV)
+};

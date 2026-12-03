@@ -48,6 +48,44 @@ void main() {
     );
   });
 
+  test('passes the paired flag through, defaulting to false', () async {
+    when(
+      () => dataSource.scanResults,
+    ).thenAnswer((_) => Stream.value({...base, 'isPaired': true}));
+    expect((await repository.scanDevices().first).isPaired, isTrue);
+
+    when(() => dataSource.scanResults).thenAnswer((_) => Stream.value(base));
+    expect((await repository.scanDevices().first).isPaired, isFalse);
+  });
+
+  test(
+    'maps classic search results, including missing RSSI and name',
+    () async {
+      when(() => dataSource.discoverClassicDevices()).thenAnswer(
+        (_) async => [
+          {
+            'name': 'MDR-ZX330BT',
+            'address': 'AA:BB',
+            'rssi': -58,
+            'deviceClass': 0x0418,
+            'isPaired': true,
+          },
+          {'address': 'CC:DD'},
+        ],
+      );
+
+      final devices = await repository.discoverClassicDevices();
+
+      expect(devices[0].name, 'MDR-ZX330BT');
+      expect(devices[0].type, DeviceType.audio);
+      expect(devices[0].isPaired, isTrue);
+      expect(devices[0].rssi, -58);
+      expect(devices[1].name, 'Unknown');
+      expect(devices[1].rssi, isNull);
+      expect(devices[1].type, DeviceType.unknown);
+    },
+  );
+
   test('missing fields mean unknown, not a crash', () async {
     expect(await typeOf(base), DeviceType.unknown);
   });

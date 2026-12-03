@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -51,6 +52,11 @@ class BleScannerManager(private val context: Context) {
     private var isScanning = false
     private var scanSettings: ScanSettings? = null
 
+    // Names of devices paired with this phone, by address. A paired device
+    // often advertises no name, but Android remembers the one it had when
+    // pairing (or the one the user renamed it to).
+    private var pairedNames: Map<String, String> = emptyMap()
+
     // Main-thread handler: BLE scanner calls and the Flutter event sink are
     // both used from the main thread elsewhere, so the restart runs there too.
     private val restartHandler = Handler(Looper.getMainLooper())
@@ -68,7 +74,11 @@ class BleScannerManager(private val context: Context) {
             val smoothedRssi = smoothRssi(address, rawRssi)
 
             val device = BleDevice(
-                name = result.device.name ?: "Unknown",
+                name = pairedNames[address]
+                    ?: result.device.name
+                    ?: result.scanRecord?.deviceName
+                    ?: "Unknown",
+                isPaired = address in pairedNames,
                 address = address,
                 rssi = smoothedRssi.toInt(),
                 manufacturer = lookupManufacturer(result),
@@ -115,6 +125,7 @@ class BleScannerManager(private val context: Context) {
 
         eventSink = sink
         rssiCache.clear()
+        pairedNames = loadPairedNames()
 
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
@@ -181,6 +192,21 @@ class BleScannerManager(private val context: Context) {
         val manufacturerData = result.scanRecord?.manufacturerSpecificData ?: return null
         if (manufacturerData.size() == 0) return null
         return KNOWN_MANUFACTURERS[manufacturerData.keyAt(0)]
+    }
+
+    private fun loadPairedNames(): Map<String, String> = try {
+        bluetoothAdapter?.bondedDevices.orEmpty().mapNotNull { device ->
+            // getAlias() is the user's rename, from Android 11.
+            val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                device.alias ?: device.name
+            } else {
+                device.name
+            }
+            label?.let { device.address to it }
+        }.toMap()
+    } catch (e: SecurityException) {
+        // BLUETOOTH_CONNECT not granted: fall back to advertised names only.
+        emptyMap()
     }
 
     // Android only exposes Appearance through a parsed API from Android 13, so
