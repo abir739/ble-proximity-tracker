@@ -16,6 +16,7 @@ This project demonstrates Flutter/Kotlin Platform Channel integration and real B
 - **Proximity radar** — a custom-painted radar plots every device by estimated distance on a log scale. RSSI carries no direction, so a dot's angle is only a stable per-device position, and the UI says so rather than implying a bearing it can't measure.
 - **Manufacturer-name fallback** — devices that don't advertise a name (common) show a friendlier "Apple Device"/"Google Device"/etc. label when the advertisement's manufacturer ID is recognized, instead of a bare "Unknown".
 - **Finder view** — tap a device for a full-screen "hot / cold" finder: live distance, a proximity level (very close → far → lost), pulsing rings that speed up as you get closer, and a trend ("getting closer" / "moving away") computed from the median of recent readings so one noisy sample can't flip it.
+- **Vibration & sound while finding** — the finder gives short vibration ticks (and optional beeps) that get faster as you get closer, like a metal detector. Within about a metre for a few readings in a row, it shows **"Found it!"** with a longer buzz; it only re-arms after you move past 3 m, so it doesn't fire again and again at the edge. Feedback stops when the device is lost or the app goes to the background, and both can be turned on or off on the finder screen.
 - **Track a device** — an "Alert me if it leaves" switch in the finder; a banner on the scan list then shows its live distance and turns red once it's out of range.
 - **Lost detection** — any device that stops advertising for a few seconds is shown as *Lost* in the list, radar and finder, instead of silently keeping its last distance.
 - **Out-of-range alerts** — a local notification fires once a tracked device has stayed beyond the configured distance for a sustained period (avoids false alarms from one noisy reading), including detecting the case where the device stops advertising entirely.
@@ -44,7 +45,7 @@ Clean Architecture on both sides of the Platform Channel boundary — the Dart s
 flowchart TB
     subgraph Flutter["Flutter (Dart)"]
         UI["Presentation<br/>ScanScreen · DeviceDetailScreen · SettingsScreen<br/>(Riverpod Notifiers)"]
-        DOM["Domain<br/>BleDevice · EstimateDistance · OutOfRangeDetector<br/>LookupServiceName · Repository interfaces"]
+        DOM["Domain<br/>BleDevice · EstimateDistance · OutOfRangeDetector · FoundDetector<br/>LookupServiceName · Repository interfaces"]
         DATA["Data<br/>BleRepositoryImpl · GattRepositoryImpl · SettingsRepositoryImpl<br/>BleChannelDataSource"]
         UI --> DOM
         DATA --> DOM
@@ -53,8 +54,10 @@ flowchart TB
         CH["MethodChannel + EventChannel"]
         SCAN["BleScannerManager<br/>(BluetoothLeScanner, RSSI smoothing,<br/>Bluetooth-state BroadcastReceiver)"]
         GATT["BleGattManager<br/>(BluetoothGatt connect/discover/write,<br/>main-thread-confined state)"]
+        FB["FeedbackManager<br/>(Vibrator, ToneGenerator)"]
         CH --> SCAN
         CH --> GATT
+        CH --> FB
     end
     DATA -- "MethodChannel calls /<br/>EventChannel stream" --> CH
 ```
@@ -65,11 +68,11 @@ lib/
 ├── data/
 │   ├── datasources/           # BleChannelDataSource (raw MethodChannel/EventChannel calls)
 │   ├── repositories/          # BleRepositoryImpl, GattRepositoryImpl, SettingsRepositoryImpl
-│   └── services/              # NotificationService
+│   └── services/              # NotificationService, FeedbackService (vibration/beeps)
 ├── domain/
 │   ├── entities/               # BleDevice, AlertSettings, GattServiceInfo
 │   ├── repositories/           # repository interfaces
-│   └── usecases/               # EstimateDistance, OutOfRangeDetector, LookupServiceName, ScanDevices
+│   └── usecases/               # EstimateDistance, OutOfRangeDetector, FoundDetector, LookupServiceName, ScanDevices
 └── presentation/
     ├── formatting/             # pure display logic: distance/signal format, proximity & trend, radar layout
     ├── providers/              # Riverpod state (ScanNotifier, DeviceDetailNotifier, ...)
@@ -79,7 +82,8 @@ lib/
 
 android/app/src/main/kotlin/.../
 ├── ble/                        # BleScannerManager, BleGattManager, BleDevice
-└── channels/                   # BleMethodChannel, BleEventChannel
+├── feedback/                   # FeedbackManager (Vibrator + ToneGenerator, no audio files)
+└── channels/                   # BleMethodChannel, BleEventChannel, FeedbackMethodChannel
 ```
 
 ## Tech Stack
@@ -91,6 +95,7 @@ android/app/src/main/kotlin/.../
 | Bridge | Flutter Platform Channels (`MethodChannel` + `EventChannel`) |
 | Persistence | `shared_preferences` (alert settings) |
 | Notifications | `flutter_local_notifications` |
+| Haptics / sound | Kotlin — `Vibrator` / `VibratorManager`, `ToneGenerator` (on its own `MethodChannel`) |
 | Permissions | `permission_handler` |
 | Architecture | Clean Architecture (domain/data/presentation) |
 
@@ -114,11 +119,11 @@ flutter test
 
 Unit tests cover the business logic that's most worth being able to explain and prove correct, rather than thin UI/plumbing code:
 
-- **Domain** — distance calculation, sustained out-of-range detection (with an injectable clock, so tests don't need to wait in real time), service-name lookup.
+- **Domain** — distance calculation, the "Found it!" detector (needs several close readings in a row, re-arms only past 3 m), sustained out-of-range detection (with an injectable clock, so tests don't need to wait in real time), service-name lookup.
 - **State** — `ScanNotifier` dedup/sorting, tracking, per-device last-seen times, Bluetooth-off handling; settings persistence; GATT ring-outcome mapping (success/unsupported/failed).
-- **Display logic** — distance formatting, proximity levels, the noise-resistant distance trend, and the radar's log-scale radius and stable per-device angle. These live in plain Dart functions under `presentation/formatting/` precisely so they can be tested without widgets.
+- **Display logic** — distance formatting, proximity levels, finder tick speed per level, the noise-resistant distance trend, and the radar's log-scale radius and stable per-device angle. These live in plain Dart functions under `presentation/formatting/` precisely so they can be tested without widgets.
 
-The native scan-restart behavior depends on real Bluetooth hardware, so it was verified on a physical device via logcat rather than in unit tests.
+The native scan-restart behavior and the finder's vibration (tick speed, "Found it!" buzz, silence in the background) depend on real hardware, so they were verified on a physical device via logcat and `dumpsys vibrator_manager` rather than in unit tests.
 
 ## Known Limitations & Future Work
 
@@ -126,4 +131,5 @@ The native scan-restart behavior depends on real Bluetooth hardware, so it was v
 - **GATT connections to phones/laptops** commonly fail (`CONNECT_FAILED`, GATT status 133/147/8/19) — most modern devices refuse unsolicited connections from strangers. This is expected Android/BLE behavior, not a bug in this app; it's exactly why the app reports connection failures clearly instead of retrying silently.
 - **Rotating addresses**: many phones and laptops (e.g. Windows devices) change their Bluetooth address every few minutes for privacy, so the same physical device can appear as a new entry while its old address shows as *Lost*.
 - **Screen off**: Android pauses unfiltered BLE scans while the screen is off, so scanning and alerts currently work while the app is in use.
+- **Finder feedback toggles** (vibrate / sound) are kept in memory only and reset when the app restarts.
 - Not yet built (tracked as stretch goals, not claimed as done): background scanning as a foreground service, tracking multiple devices simultaneously, a map view of a device's last known location.
