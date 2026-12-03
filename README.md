@@ -20,7 +20,7 @@ This project demonstrates Flutter/Kotlin Platform Channel integration and real B
 - **Lost detection** — any device that stops advertising for a few seconds is shown as *Lost* in the list, radar and finder, instead of silently keeping its last distance.
 - **Out-of-range alerts** — a local notification fires once a tracked device has stayed beyond the configured distance for a sustained period (avoids false alarms from one noisy reading), including detecting the case where the device stops advertising entirely.
 - **Configurable alert settings** — the out-of-range distance and sustained-duration threshold are user-adjustable and persisted.
-- **Real GATT connection** — "Connect & inspect" from the finder connects to the device, discover its actual Bluetooth services, and see friendly names for well-known ones (Battery Service, Device Information, etc.) alongside raw UUIDs for the rest.
+- **Real GATT connection** — "Connect & inspect" from the finder connects to the device and discovers its actual Bluetooth services, split into SIG-defined standard services (with friendly names like Battery Service) and vendor-specific custom ones, with UUIDs shortened to a readable form.
 - **Ring Device** — if a connected device exposes the standard Bluetooth SIG "Immediate Alert" service, you can trigger an alert on it. If it doesn't, the app says so plainly rather than pretending the button does something it can't.
 - **Scans that keep working** — Android silently downgrades a long-running unfiltered scan after a time limit (5 minutes on the Samsung test device, found via logcat); the native layer restarts the scan before that limit so results never stop.
 - **Handles the real edge cases** — Bluetooth off before scanning, Bluetooth turned off *while* scanning, permission denied/permanently denied, no devices found, GATT connection failures/timeouts — each with its own clear UI state, not a generic error screen.
@@ -31,10 +31,10 @@ This project demonstrates Flutter/Kotlin Platform Channel integration and real B
 |---|---|---|
 | ![Nearby devices with proximity radar](docs/screenshots/scan_list.png) | ![Finder view](docs/screenshots/finder.png) | ![Tracking a device](docs/screenshots/tracking.png) |
 | Scan list + proximity radar | Finder view | Tracking banner |
-| ![Device lost](docs/screenshots/finder_lost.png) | ![Ready to scan](docs/screenshots/ready_to_scan.png) | ![Bluetooth off](docs/screenshots/bluetooth_off.png) |
-| Lost detection | Permission flow | Edge-case handling |
-| ![Device details](docs/screenshots/device_details.png) | ![Alert settings](docs/screenshots/settings.png) | |
-| Real GATT services | Configurable alerts | |
+| ![Device details](docs/screenshots/device_details.png) | ![Alert settings](docs/screenshots/settings.png) | ![Ready to scan](docs/screenshots/ready_to_scan.png) |
+| Real GATT services (standard vs custom) | Configurable alerts | Permission flow |
+| ![Device lost](docs/screenshots/finder_lost.png) | ![Connection refused](docs/screenshots/connect_failed.png) | |
+| Lost detection | Clear connection errors | |
 
 ## Architecture
 
