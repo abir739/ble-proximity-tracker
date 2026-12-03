@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/ble_device.dart';
+import '../../domain/usecases/found_detector.dart';
 import '../formatting/proximity.dart';
 import '../formatting/signal_format.dart';
 import '../providers/ble_providers.dart';
+import '../providers/feedback_providers.dart';
 import '../providers/settings_providers.dart';
 import '../theme/app_theme.dart';
 import '../widgets/signal_bars.dart';
@@ -32,12 +34,19 @@ class FinderScreen extends ConsumerStatefulWidget {
   ConsumerState<FinderScreen> createState() => _FinderScreenState();
 }
 
-class _FinderScreenState extends ConsumerState<FinderScreen> {
+class _FinderScreenState extends ConsumerState<FinderScreen>
+    with WidgetsBindingObserver {
   // Enough readings for a stable trend without lagging far behind reality.
   static const _maxSamples = 12;
 
   final _samples = <double>[];
+  final _foundDetector = FoundDetector();
   Timer? _ticker;
+  Timer? _feedbackTimer;
+
+  // Latest level from build(), read by the feedback timer between frames.
+  ProximityLevel _level = ProximityLevel.lost;
+  bool _isForeground = true;
 
   String get _address => widget.device.address;
 
@@ -47,8 +56,17 @@ class _FinderScreenState extends ConsumerState<FinderScreen> {
     // A device can go quiet without any new scan event arriving, so a
     // 1-second tick re-checks staleness to flip the view to "Lost" on time.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      // A silent device counts as "away" for the found detector, so walking
+      // off (or the device dying) re-arms "Found it!".
+      if (_isStale(ref.read(scanNotifierProvider).lastSeen[_address])) {
+        _foundDetector.update(double.infinity);
+      }
+      setState(() {});
     });
+
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleFeedbackTick();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // The finder is meaningless without live readings, so opening it
@@ -62,13 +80,58 @@ class _FinderScreenState extends ConsumerState<FinderScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
+    _feedbackTimer?.cancel();
     super.dispose();
   }
 
+  // No beeping or buzzing from a finder the user can't see.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+  }
+
+  bool _isStale(DateTime? lastSeen) =>
+      lastSeen == null ||
+      DateTime.now().difference(lastSeen) > ScanNotifier.outOfRangeStaleTimeout;
+
   void _recordSample(BleDevice device) {
-    _samples.add(ref.read(estimateDistanceProvider)(device.rssi));
+    final meters = ref.read(estimateDistanceProvider)(device.rssi);
+    _samples.add(meters);
     if (_samples.length > _maxSamples) _samples.removeAt(0);
+    if (_foundDetector.update(meters)) _onFound();
+  }
+
+  // A one-shot Timer that re-schedules itself, rather than Timer.periodic,
+  // because the interval changes with the proximity level on every tick.
+  void _scheduleFeedbackTick() {
+    final interval = tickIntervalFor(_level);
+    _feedbackTimer = Timer(
+      interval ?? const Duration(milliseconds: 500),
+      () {
+        if (!mounted) return;
+        final shouldTick =
+            interval != null && _isForeground && !_foundDetector.isFound;
+        if (shouldTick) _tick();
+        _scheduleFeedbackTick();
+      },
+    );
+  }
+
+  void _tick() {
+    final settings = ref.read(finderFeedbackProvider);
+    final feedback = ref.read(feedbackServiceProvider);
+    if (settings.vibrate) feedback.vibrate(durationMs: 30);
+    if (settings.sound) feedback.beep(durationMs: 60);
+  }
+
+  void _onFound() {
+    final settings = ref.read(finderFeedbackProvider);
+    final feedback = ref.read(feedbackServiceProvider);
+    if (settings.vibrate) feedback.vibrate(durationMs: 400);
+    if (settings.sound) feedback.beep(durationMs: 300);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -95,6 +158,7 @@ class _FinderScreenState extends ConsumerState<FinderScreen> {
         ? double.infinity
         : ref.watch(estimateDistanceProvider)(device.rssi);
     final level = proximityOf(distance);
+    _level = level;
     final trend = isStale ? DistanceTrend.unknown : trendOf(_samples);
     final color = proximityColorOf(level);
     final textTheme = Theme.of(context).textTheme;
@@ -149,10 +213,15 @@ class _FinderScreenState extends ConsumerState<FinderScreen> {
                   ),
                 ),
               ),
-              _TrendRow(trend: trend, isLost: level == ProximityLevel.lost),
+              if (_foundDetector.isFound)
+                _FoundBanner(onDone: () => Navigator.of(context).pop())
+              else
+                _TrendRow(trend: trend, isLost: level == ProximityLevel.lost),
               const SizedBox(height: 12),
               _SignalRow(rssi: device.rssi, isStale: isStale),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+              const _FeedbackToggles(),
+              const SizedBox(height: 12),
               _TrackingSwitch(address: _address, isTracked: scanState.trackedAddress == _address),
               const SizedBox(height: 12),
               SizedBox(
@@ -430,6 +499,142 @@ class _TrackingSwitch extends ConsumerWidget {
         subtitle: Text(
           subtitle,
           style: const TextStyle(color: AppColors.textMuted),
+        ),
+      ),
+    );
+  }
+}
+
+class _FoundBanner extends StatelessWidget {
+  const _FoundBanner({required this.onDone});
+
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return TweenAnimationBuilder<double>(
+      // A quick scale-in so the moment registers without a heavy animation.
+      tween: Tween(begin: 0.85, end: 1),
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutBack,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+        decoration: BoxDecoration(
+          color: AppColors.strong.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.strong.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.check_circle, color: AppColors.strong, size: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Found it!',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.strong,
+                    ),
+                  ),
+                  Text(
+                    'It is within about a metre of you.',
+                    style: textTheme.bodySmall
+                        ?.copyWith(color: AppColors.textMuted),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(onPressed: onDone, child: const Text('Done')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackToggles extends ConsumerWidget {
+  const _FeedbackToggles();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(finderFeedbackProvider);
+    final notifier = ref.read(finderFeedbackProvider.notifier);
+
+    return Row(
+      children: [
+        Expanded(
+          child: _ToggleChip(
+            icon: settings.vibrate ? Icons.vibration : Icons.mobile_off,
+            label: 'Vibrate',
+            isOn: settings.vibrate,
+            onTap: notifier.toggleVibrate,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _ToggleChip(
+            icon: settings.sound ? Icons.volume_up : Icons.volume_off,
+            label: 'Sound',
+            isOn: settings.sound,
+            onTap: notifier.toggleSound,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ToggleChip extends StatelessWidget {
+  const _ToggleChip({
+    required this.icon,
+    required this.label,
+    required this.isOn,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool isOn;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isOn ? AppColors.accent : AppColors.textMuted;
+    return Semantics(
+      button: true,
+      toggled: isOn,
+      label: label,
+      child: Material(
+        color: isOn
+            ? AppColors.accent.withValues(alpha: 0.12)
+            : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: isOn ? AppColors.accent : AppColors.outline),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: color, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  '$label ${isOn ? 'on' : 'off'}',
+                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

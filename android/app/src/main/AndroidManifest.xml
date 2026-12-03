@@ -25,6 +25,9 @@
     <!-- ── Local notifications — runtime permission on Android 13+ ─────── -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- ── Finder haptics — a normal permission, granted at install ─────── -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- ── Declare BLE as a required hardware feature ────────────────────── -->
     <uses-feature
         android:name="android.hardware.bluetooth_le"

@@ -19,6 +19,17 @@ String proximityLabel(ProximityLevel level) => switch (level) {
       ProximityLevel.lost => 'Lost',
     };
 
+// Finder "Geiger counter" pace: the closer the device, the faster the
+// beep / vibration ticks. Null means stay silent (the device is lost, so a
+// tick would suggest a signal that isn't there).
+Duration? tickIntervalFor(ProximityLevel level) => switch (level) {
+      ProximityLevel.veryClose => const Duration(milliseconds: 300),
+      ProximityLevel.near => const Duration(milliseconds: 600),
+      ProximityLevel.nearby => const Duration(milliseconds: 1000),
+      ProximityLevel.far => const Duration(milliseconds: 1600),
+      ProximityLevel.lost => null,
+    };
+
 enum DistanceTrend { closer, away, steady, unknown }
 
 // Compares the median of the newer half of recent readings with the older

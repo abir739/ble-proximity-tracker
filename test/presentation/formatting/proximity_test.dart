@@ -20,6 +20,24 @@ void main() {
     });
   });
 
+  group('tickIntervalFor', () {
+    test('ticks faster the closer the device is', () {
+      final intervals = [
+        ProximityLevel.far,
+        ProximityLevel.nearby,
+        ProximityLevel.near,
+        ProximityLevel.veryClose,
+      ].map((l) => tickIntervalFor(l)!.inMilliseconds).toList();
+      for (var i = 1; i < intervals.length; i++) {
+        expect(intervals[i], lessThan(intervals[i - 1]));
+      }
+    });
+
+    test('stays silent when the device is lost', () {
+      expect(tickIntervalFor(ProximityLevel.lost), isNull);
+    });
+  });
+
   group('trendOf', () {
     test('is unknown until there are enough readings', () {
       expect(trendOf([]), DistanceTrend.unknown);
