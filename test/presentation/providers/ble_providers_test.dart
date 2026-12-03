@@ -175,6 +175,40 @@ void main() {
       expect(state.trackedDistanceMeters, isNull);
     });
 
+    test('records when each device was last seen, updating on every advertisement', () async {
+      final notifier = container.read(scanNotifierProvider.notifier);
+      notifier.startScan();
+      final firstSeen = fakeNow;
+      controller.add(const BleDevice(name: 'Earbuds', address: 'AA:BB', rssi: -59));
+      await Future<void>.delayed(Duration.zero);
+      expect(container.read(scanNotifierProvider).lastSeen['AA:BB'], firstSeen);
+
+      fakeNow = fakeNow.add(const Duration(seconds: 3));
+      controller.add(const BleDevice(name: 'Watch', address: 'CC:DD', rssi: -70));
+      await Future<void>.delayed(Duration.zero);
+
+      final lastSeen = container.read(scanNotifierProvider).lastSeen;
+      // A different device advertising must not refresh AA:BB's timestamp.
+      expect(lastSeen['AA:BB'], firstSeen);
+      expect(lastSeen['CC:DD'], fakeNow);
+    });
+
+    test('lastSeen survives track/untrack and is cleared by a new scan', () async {
+      final notifier = container.read(scanNotifierProvider.notifier);
+      notifier.startScan();
+      controller.add(const BleDevice(name: 'Earbuds', address: 'AA:BB', rssi: -59));
+      await Future<void>.delayed(Duration.zero);
+
+      notifier.trackDevice('AA:BB');
+      expect(container.read(scanNotifierProvider).lastSeen, contains('AA:BB'));
+      notifier.untrackDevice();
+      expect(container.read(scanNotifierProvider).lastSeen, contains('AA:BB'));
+
+      await notifier.stopScan();
+      notifier.startScan();
+      expect(container.read(scanNotifierProvider).lastSeen, isEmpty);
+    });
+
     test('alerts once a tracked device stays beyond the threshold for the sustain duration', () async {
       final notifier = container.read(scanNotifierProvider.notifier);
       notifier.startScan();

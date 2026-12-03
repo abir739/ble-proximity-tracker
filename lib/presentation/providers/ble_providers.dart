@@ -48,6 +48,7 @@ class ScanState {
     this.trackedAddress,
     this.trackedDistanceMeters,
     this.isTrackedOutOfRange = false,
+    this.lastSeen = const {},
   });
 
   final List<BleDevice> devices;
@@ -60,6 +61,10 @@ class ScanState {
   final String? trackedAddress;
   final double? trackedDistanceMeters;
   final bool isTrackedOutOfRange;
+  // When each device last advertised, by address. Lets the UI show "Lost"
+  // for any device that goes quiet — not just the tracked one — and gives
+  // the finder view a per-device "new reading arrived" signal.
+  final Map<String, DateTime> lastSeen;
 
   ScanState copyWith({
     List<BleDevice>? devices,
@@ -69,6 +74,7 @@ class ScanState {
     String? trackedAddress,
     double? trackedDistanceMeters,
     bool? isTrackedOutOfRange,
+    Map<String, DateTime>? lastSeen,
   }) {
     return ScanState(
       devices: devices ?? this.devices,
@@ -78,6 +84,7 @@ class ScanState {
       trackedAddress: trackedAddress ?? this.trackedAddress,
       trackedDistanceMeters: trackedDistanceMeters ?? this.trackedDistanceMeters,
       isTrackedOutOfRange: isTrackedOutOfRange ?? this.isTrackedOutOfRange,
+      lastSeen: lastSeen ?? this.lastSeen,
     );
   }
 }
@@ -100,6 +107,7 @@ class ScanNotifier extends Notifier<ScanState> {
 
   final DateTime Function() _clock;
   final _devicesByAddress = <String, BleDevice>{};
+  final _lastSeen = <String, DateTime>{};
   StreamSubscription<BleDevice>? _subscription;
   Timer? _stalenessTimer;
   OutOfRangeDetector? _detector;
@@ -122,7 +130,13 @@ class ScanNotifier extends Notifier<ScanState> {
     if (state.isScanning) return;
 
     _devicesByAddress.clear();
-    state = state.copyWith(devices: [], isScanning: true, errorMessage: null);
+    _lastSeen.clear();
+    state = state.copyWith(
+      devices: [],
+      lastSeen: const {},
+      isScanning: true,
+      errorMessage: null,
+    );
 
     final scanDevices = ref.read(scanDevicesUseCaseProvider);
     _subscription = scanDevices().listen(
@@ -175,6 +189,7 @@ class ScanNotifier extends Notifier<ScanState> {
       trackedDistanceMeters:
           knownDevice != null ? _estimateDistance(knownDevice.rssi) : null,
       isTrackedOutOfRange: false,
+      lastSeen: state.lastSeen,
     );
 
     if (state.isScanning) {
@@ -196,17 +211,23 @@ class ScanNotifier extends Notifier<ScanState> {
       trackedAddress: null,
       trackedDistanceMeters: null,
       isTrackedOutOfRange: false,
+      lastSeen: state.lastSeen,
     );
   }
 
   void _onDeviceFound(BleDevice device) {
+    final now = _clock();
     _devicesByAddress[device.address] = device;
+    _lastSeen[device.address] = now;
     final sorted = _devicesByAddress.values.toList()
       ..sort((a, b) => b.rssi.compareTo(a.rssi));
-    state = state.copyWith(devices: sorted);
+    state = state.copyWith(
+      devices: sorted,
+      lastSeen: Map.unmodifiable(_lastSeen),
+    );
 
     if (device.address == state.trackedAddress) {
-      _trackedLastSeenAt = _clock();
+      _trackedLastSeenAt = now;
       _evaluateTrackedDistance(_estimateDistance(device.rssi));
     }
   }

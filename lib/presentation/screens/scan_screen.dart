@@ -8,8 +8,14 @@ import '../theme/app_theme.dart';
 import '../widgets/proximity_radar.dart';
 import '../widgets/radar_pulse.dart';
 import '../widgets/signal_bars.dart';
-import 'device_detail_screen.dart';
+import 'finder_screen.dart';
 import 'settings_screen.dart';
+
+// A device that hasn't advertised within the notifier's stale timeout is
+// shown as "Lost" (and dropped from the radar) instead of its last distance.
+bool _isStale(DateTime? lastSeen) =>
+    lastSeen == null ||
+    DateTime.now().difference(lastSeen) > ScanNotifier.outOfRangeStaleTimeout;
 
 class ScanScreen extends ConsumerStatefulWidget {
   const ScanScreen({super.key});
@@ -121,7 +127,9 @@ class _RadarSection extends ConsumerWidget {
       for (final device in scanState.devices)
         RadarBlip(
           address: device.address,
-          distanceMeters: estimateDistance(device.rssi),
+          distanceMeters: _isStale(scanState.lastSeen[device.address])
+              ? double.infinity
+              : estimateDistance(device.rssi),
           rssi: device.rssi,
           isTracked: device.address == scanState.trackedAddress,
         ),
@@ -203,7 +211,7 @@ class _ListHeader extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Tap to track · hold for details',
+              'Tap a device to find it',
               style: muted,
               textAlign: TextAlign.end,
               maxLines: 1,
@@ -226,7 +234,12 @@ class _DeviceCard extends ConsumerWidget {
     final trackedAddress =
         ref.watch(scanNotifierProvider.select((s) => s.trackedAddress));
     final isTracked = device.address == trackedAddress;
-    final distance = ref.watch(estimateDistanceProvider)(device.rssi);
+    final lastSeen =
+        ref.watch(scanNotifierProvider.select((s) => s.lastSeen[device.address]));
+    final isStale = _isStale(lastSeen);
+    final distance = isStale
+        ? double.infinity
+        : ref.watch(estimateDistanceProvider)(device.rssi);
     final textTheme = Theme.of(context).textTheme;
 
     return Card(
@@ -241,16 +254,8 @@ class _DeviceCard extends ConsumerWidget {
       child: InkWell(
         // The whole card is the tap target — a small icon-only target is
         // fragile to hit, both for users and for automated UI testing.
-        onTap: () {
-          final notifier = ref.read(scanNotifierProvider.notifier);
-          if (isTracked) {
-            notifier.untrackDevice();
-          } else {
-            notifier.trackDevice(device.address);
-          }
-        },
-        onLongPress: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => DeviceDetailScreen(device)),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => FinderScreen(device)),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
@@ -306,7 +311,10 @@ class _DeviceCard extends ConsumerWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  _DistanceChip(distance: distance, rssi: device.rssi),
+                  _DistanceChip(
+                distance: distance,
+                color: isStale ? AppColors.textMuted : signalColorOf(device.rssi),
+              ),
                   const SizedBox(height: 4),
                   Text(
                     '${device.rssi} dBm',
@@ -324,14 +332,13 @@ class _DeviceCard extends ConsumerWidget {
 }
 
 class _DistanceChip extends StatelessWidget {
-  const _DistanceChip({required this.distance, required this.rssi});
+  const _DistanceChip({required this.distance, required this.color});
 
   final double distance;
-  final int rssi;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final color = signalColorOf(rssi);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
